@@ -1154,7 +1154,8 @@ class RemotePlayService : Service() {
         if (aiBezi) ai.preloz(cislo, repliky, cil) { lepsi ->
             stPreklad("ai", System.currentTimeMillis() - zacatekAi)
             // [Fuki] AI přišla pozdě (Googlův překlad už se čte > 2 s) → titulek nepřepisovat, ať neskáče
-            if (dobryHotov && System.currentTimeMillis() - dobryKdy > 2000) {
+            // v režimu Kvalitně se Google ukázal jen proto, že AI nestihla limit → už nepřepisovat vůbec
+            if (dobryHotov && (AiPrekladac.kvalitne(this) || System.currentTimeMillis() - dobryKdy > 2000)) {
                 zapisRychlost("AI (pozdě)", System.currentTimeMillis() - zacatekAi)
                 return@preloz
             }
@@ -1176,7 +1177,9 @@ class RemotePlayService : Service() {
             stPreklad(prekladac.zdroj, System.currentTimeMillis() - zacatekPrekladu)
             zapisRychlost(prekladac.zdroj, System.currentTimeMillis() - zacatekPrekladu)
             // [Fuki] běží AI → Google chvilku podržet (do 0,9 s od začátku); stihne-li AI, ukáže se jen AI
-            val zbyvaNaAi = if (aiBezi && !aiHotov) 250 - (System.currentTimeMillis() - zacatekAi) else 0L
+            // Kvalitně: počkat na AI až 1,8 s (titulek se ukáže jednou a nemění se); Rychle: 0,25 s a AI pak upřesní
+            val limitAi = if (AiPrekladac.kvalitne(this)) 1800L else 250L
+            val zbyvaNaAi = if (aiBezi && !aiHotov) limitAi - (System.currentTimeMillis() - zacatekAi) else 0L
             if (zbyvaNaAi > 0) ui.postDelayed({ ukazJestli(cesky, dobry = true) }, zbyvaNaAi)
             else ukazJestli(cesky, dobry = true)
         }

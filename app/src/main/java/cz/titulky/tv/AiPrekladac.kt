@@ -293,6 +293,9 @@ class AiPrekladac(context: Context, private val zapis: (String) -> Unit) {
         fun povoleno(c: Context): Boolean = prefs(c).getBoolean(PREF_ZAP, true)
         /** [Fuki] Úsporně: AI jen na delší věty (od 6 slov), krátké repliky přeloží Google. */
         const val PREF_USPORNE = "aiUsporne"
+        /** [Fuki] Kvalitně = počkat na AI (titulek se nemění); Rychle = Google hned, AI ho případně upřesní. */
+        const val PREF_KVALITNE = "aiKvalitne"
+        fun kvalitne(c: Context): Boolean = prefs(c).getBoolean(PREF_KVALITNE, true)
         fun usporne(c: Context): Boolean = prefs(c).getBoolean(PREF_USPORNE, false)
 
         private val JMENO = Regex("^([A-Z][A-Za-z0-9 .'-]{1,24}):\\s*")

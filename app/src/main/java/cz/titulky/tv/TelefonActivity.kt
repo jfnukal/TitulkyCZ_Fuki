@@ -737,6 +737,12 @@ class TelefonActivity : Activity() {
                 prefs.edit().putBoolean(AiPrekladac.PREF_USPORNE, i == 1).apply(); obnovUpravy()
             })
             napoveda("Úsporně: krátké repliky („Yeah.“, „Come on!“) přeloží Google zdarma, AI jen věty od 6 slov. Ušetří zhruba polovinu dotazů.")
+            stitek("Rychlost nebo kvalita")
+            val kv = AiPrekladac.kvalitne(this)
+            pridej(radekVoleb(listOf("Kvalitně" to kv, "Rychle" to !kv)) { i ->
+                prefs.edit().putBoolean(AiPrekladac.PREF_KVALITNE, i == 0).apply(); obnovUpravy()
+            })
+            napoveda(if (kv) "Titulek počká na AI (nejvýš 1,8 s) a pak se už nemění – žádné přeskakování." else "Hned se ukáže Google, AI ho do 2 s případně opraví (titulek se může změnit).")
         }
 
         // ---- pokročilé

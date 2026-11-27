@@ -4,6 +4,9 @@
 Od verze 0.10 se vyvíjí jen jedna aplikace (dřívější NextGen, větev `master`) – umí „Jen televize“ i „S telefonem“.
 Při každé nové verzi se zvýší číslo v `app/build.gradle.kts` (versionCode + versionName) a sem se dopíše, co je nového.
 
+## 0.20.1-fuki41
+- **Kvalitně / Rychle** (telefon → Úpravy, u AI): výchozí Kvalitně – titulek počká na AI až 1,8 s a pak se už nemění (konec přeskakování Google → AI). Rychle = dosavadní chování.
+
 ## 0.20.1-fuki40
 - Telefon → Úpravy: **barva písma titulků** (Bílá / Žlutá / Azurová, vidět i v náhledu).
 - Telefon → Úpravy → Nápovědy a úkoly: **pozadí nápověd, tipů a voleb** (Žádné / Slabé / Tmavé / Plné) a **barva jejich písma** (Žlutá / Bílá / Azurová). Tip přes anglický rámeček má vždy aspoň 70 % pozadí, aby originál neprosvítal.
