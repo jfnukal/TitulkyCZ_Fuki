@@ -1285,7 +1285,7 @@ class TelefonActivity : Activity() {
                 posledni = null
             }
             if (doTv) {
-                val s = "Titulky běží v televizi · telefon dej na nabíječku"
+                val s = "Telefon čte a překládá, televize ukazuje · telefon dej na nabíječku"
                 if (titulek.text.toString() != s) {
                     titulek.text = s
                     titulek.typeface = Metro.pismo(this@TelefonActivity, 600)

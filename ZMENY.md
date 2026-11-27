@@ -4,6 +4,9 @@
 Od verze 0.10 se vyvíjí jen jedna aplikace (dřívější NextGen, větev `master`) – umí „Jen televize“ i „S telefonem“.
 Při každé nové verzi se zvýší číslo v `app/build.gradle.kts` (versionCode + versionName) a sem se dopíše, co je nového.
 
+## 0.20.1-fuki46
+- Srozumitelnější hláška v telefonu: „Telefon čte a překládá, televize ukazuje“ (místo „Titulky běží v televizi“).
+
 ## 0.20.1-fuki45
 - Titulek na světlém pozadí (podlaha, zeď), který se přečetl jen napůl a pak „zmizel“, se zkusí přečíst ještě jednou celou oblastí s vytaženým písmem (007: „She's waiting for you. Go right in.“).
 - Krátké úkoly v rohu („Enter M's office“, „Meet Moneypenny“) se překládají – stačí 2 slova, když je to rozkaz.
