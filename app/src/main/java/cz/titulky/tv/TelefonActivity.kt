@@ -417,10 +417,15 @@ class TelefonActivity : Activity() {
                 AiPrekladac.cestinaNastav(this, hra, null); cestinaZjistuji = ""
             }
         val odkaz = AiPrekladac.cestinaOdkaz(this, hra)
-        if (kratce.startsWith("Komunitní") && odkaz != null)
+        if (kratce.startsWith("Komunitní") && odkaz != null) {
+            b.setMessage(kratce.substringBefore(" – klepni") + "\n\n1) Otevřít stránku → stáhni ZIP s češtinou.\n2) Nahrát staženou → vyber ten ZIP. " +
+                "Když formát znám, převedu ho sám do tabulky překladů; když ne, řeknu ti.\n\nZdroj: $odkaz")
             b.setNegativeButton("Otevřít stránku") { _, _ ->
                 runCatching { startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(odkaz))) }
             }
+            b.setPositiveButton("Nahrát staženou") { _, _ -> prevodHra = hra; vyberTabulku() }
+            b.setNeutralButton("Zavřít", null)
+        }
         else if (kratce.startsWith("Oficiální"))
             b.setNegativeButton("Není to pravda") { _, _ -> AiPrekladac.cestinaNastav(this, hra, AiPrekladac.NEMA) }
         b.show()
@@ -927,6 +932,9 @@ class TelefonActivity : Activity() {
         return obal
     }
 
+    /** [Fuki] Hra, pro kterou se právě nahrává stažená komunitní čeština (null = obyčejná tabulka). */
+    private var prevodHra: String? = null
+
     /** [Fuki] Výběr tabulky překladů (systémový výběr souboru – Stažené soubory, Disk…). */
     private fun vyberTabulku() {
         val i = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
@@ -949,9 +957,12 @@ class TelefonActivity : Activity() {
             }
         }.getOrNull() ?: "tabulka.tsv"
         if (!jmeno.endsWith(".tsv") && !jmeno.endsWith(".tsv.gz")) {
-            android.widget.Toast.makeText(this, t("tabulkaSpatna"), android.widget.Toast.LENGTH_LONG).show()
+            // [Fuki] stažená komunitní čeština (ZIP, .po, .csv, .json…) → převést na tabulku
+            prevedCestinu(uri, jmeno, prevodHra ?: RemotePlayService.hraNaXboxu.ifEmpty { jmeno.substringBeforeLast('.') })
+            prevodHra = null
             return
         }
+        prevodHra = null
         android.widget.Toast.makeText(this, t("tabulkaNahravam"), android.widget.Toast.LENGTH_SHORT).show()
         val slozka = getExternalFilesDir("tabulky") ?: java.io.File(filesDir, "tabulky")
         Thread {
@@ -971,6 +982,32 @@ class TelefonActivity : Activity() {
                         if (::upravy.isInitialized) obnovUpravy()
                     }
                 })
+            }
+        }.start()
+    }
+
+    /** [Fuki] Převod stažené češtiny na tabulku překladů (na pozadí). Neznámý formát → okno „pošli Claudovi“. */
+    private fun prevedCestinu(uri: android.net.Uri, jmeno: String, hra: String) {
+        android.widget.Toast.makeText(this, "Převádím češtinu…", android.widget.Toast.LENGTH_SHORT).show()
+        val slozka = getExternalFilesDir("tabulky") ?: java.io.File(filesDir, "tabulky")
+        Thread {
+            val v = runCatching { contentResolver.openInputStream(uri)!!.use { Prevodnik.preved(it, jmeno, hra, slozka) } }
+            ui.post {
+                val r = v.getOrNull()
+                if (r != null && r.vet > 0) {
+                    Tabulka.znovuNacti(slozka, hotovo = { ui.post { if (::upravy.isInitialized) obnovUpravy() } })
+                    android.app.AlertDialog.Builder(this).setTitle("Čeština převedena")
+                        .setMessage("Hotovo: ${"%,d".format(r.vet).replace(',', ' ')} vět pro $hra (formát ${r.formaty.joinToString()}).\n\n" +
+                            "Tabulka je jen v tomhle telefonu – překlad ji použije sám.")
+                        .setPositiveButton("OK", null).show()
+                } else {
+                    val proc = v.exceptionOrNull()?.message
+                    android.app.AlertDialog.Builder(this).setTitle("Tenhle formát zatím neznám")
+                        .setMessage((if (proc != null) "Soubor nejde přečíst ($proc).\n\n" else "") +
+                            "V souboru jsou herní data" + (if (r != null && r.nezname.isNotEmpty()) " (${r.nezname.take(6).joinToString()})" else "") +
+                            ", ne čitelné věty angličtina → čeština.\n\nPošli ten ZIP Claudovi – napíše převodník pro tuhle hru a příště to už půjde samo.")
+                        .setPositiveButton("OK", null).show()
+                }
             }
         }.start()
     }

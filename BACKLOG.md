@@ -17,7 +17,5 @@
 - **Přijímače pro LG (webOS) a Samsung (Tizen)** – titulky z telefonu na ne-Android TV.
 - Opravy PS5 (zasekávání, dvojitý zvuk) – až se PS5 zapne.
 
-## Komunitní čeština jako tabulka (příští verze, „přílepek“)
-- Když se najde komunitní čeština (lokalizace.net, prekladyher.eu, cestiny.cz): nabídnout stažení ZIPu v telefonu.
-- Známý formát → telefon ho sám převede do tabulky (jen pro sebe, nešířit); neznámý → hláška „pošli soubor Claudovi“.
-- Případně jednotný JSON / TSV formát tabulky, do kterého se každá čeština převede.
+## Komunitní čeština – převodníky pro herní enginy
+- Hotovo ve fuki50: obecné formáty (.po, .xliff, .csv, .json, .tsv). Dál: převodníky pro zabalená data (IOI Glacier .rpkg – 007/Hitman, RAGE – RDR2…), stahování ZIPu přímo v aplikaci.
