@@ -406,6 +406,7 @@ class TelefonActivity : Activity() {
         override fun run() {
             val hra = RemotePlayService.hraNaXboxu
             hraText?.text = if (hra.isNotEmpty()) "Hraje se: $hra (podle Xboxu) – tabulka a AI se nastavily samy." else "Hru zatím Xbox nehlásí – AI ji pozná podle titulků."
+            RemotePlayService.cestinaHry.takeIf { it.isNotEmpty() }?.let { hraText?.append("\n★ $it") }
             rychlostText?.text = buildString {
                 append("Poslední titulek: ").append(RemotePlayService.rychlostPosledni.ifEmpty { "zatím nic" })
                 append("\nZa posledních 30 s: ").append(RemotePlayService.rychlostPrumer.ifEmpty { "zatím nic" })

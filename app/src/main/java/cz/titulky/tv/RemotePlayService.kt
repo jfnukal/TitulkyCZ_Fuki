@@ -150,6 +150,8 @@ class RemotePlayService : Service() {
                 spusteno = System.currentTimeMillis()
                 ui.removeCallbacks(hlidacNecinnosti)
                 ui.postDelayed(hlidacNecinnosti, 60_000)
+                ui.removeCallbacks(hlidacCestiny)
+                ui.postDelayed(hlidacCestiny, 15_000)
                 if (!pripojeno()) {
                     ui.removeCallbacks(hlidac)
                     // stisknuto Připojit → druhé zařízení (TV/telefon) se odpojí; chvilku mu dát
@@ -415,6 +417,22 @@ class RemotePlayService : Service() {
     }
 
     /** Informační hláška – jen když je na televizi vstup HDMI (ne přes Disney+, YouTube…). */
+    /** [Fuki] Hlídá, jestli AI nezjistila oficiální / komunitní češtinu – jednou ji oznámí na TV. */
+    private var cestinaOznamena = ""
+    private val hlidacCestiny: Runnable = object : Runnable {
+        override fun run() {
+            if (!aktivni) return
+            val c = ai.cestina
+            cestinaHry = c
+            if (c.isNotEmpty() && c != cestinaOznamena) {
+                cestinaOznamena = c
+                zapis("[čeština: $c]")
+                if (c.contains("oficiální")) ukazInfo(c, 10_000)
+            }
+            ui.postDelayed(this, 10_000)
+        }
+    }
+
     private fun ukazInfo(text: String, doba: Long) {
         // malá hláška nahoře uprostřed, ať nepřekáží hře ani titulkům
         if (runCatching { popredi.jeVstupTv() }.getOrDefault(true))
@@ -2588,6 +2606,8 @@ class RemotePlayService : Service() {
         /** [Fuki] Kdy naposledy přišel obraz z konzole (0 = v tomto běhu ještě ne). */
         @Volatile var obrazKdy = 0L
         @Volatile var hraNaXboxu = ""
+        /** [Fuki] Zpráva o češtině hry z profilu AI (pro Úpravy v telefonu). */
+        @Volatile var cestinaHry = ""
         const val ACTION_HRA = "cz.titulky.tv.REMOTE_HRA"
         /** [Fuki] Hráč změnil hru (tlačítko v aplikaci). */
         fun zmenaHry(c: android.content.Context) {

@@ -38,6 +38,8 @@ class AiPrekladac(context: Context, private val zapis: (String) -> Unit) {
 
     /** Profil hry (text pro AI), dokud není znám, je prázdný. */
     @Volatile var profil: String = ""
+    /** [Fuki] Zpráva o oficiální / komunitní češtině hry (prázdné = žádná nebo nevíme). */
+    @Volatile var cestina: String = ""
         private set
     @Volatile var nazevHry: String = ""
         private set
@@ -59,6 +61,18 @@ class AiPrekladac(context: Context, private val zapis: (String) -> Unit) {
      * Přeloží repliky (každá může začínat „Jméno: “) s kontextem. Výsledek (repliky spojené \n)
      * vrací na hlavním vlákně; při chybě nebo přeskočení nevolá nic.
      */
+    /** [Fuki] Má hra češtinu? Z řádku CZECH: profilu → "official" / "community <web>" / "none". */
+    private fun zjistiCestinu(profilText: String, hra: String) {
+        val r = Regex("(?im)^\\s*CZECH:\\s*(.+)$").find(profilText)?.groupValues?.get(1)?.trim() ?: return
+        val l = r.lowercase()
+        cestina = when {
+            l.startsWith("official") -> "Hra $hra má oficiální češtinu – zapni ji v nastavení hry (titulky / jazyk). Bude lepší než překlad."
+            l.startsWith("community") -> "Pro $hra existuje komunitní čeština (${r.substringAfter(" ", "").trim().ifEmpty { "hledej na lokalizace.net / prekladyher.eu" }}). Na konzoli ji nainstalovat nejde – ale její texty můžeš převést do tabulky (jako RDR2)."
+            else -> ""
+        }
+        if (cestina.isNotEmpty()) log("[AI: čeština pro hru – $r]")
+    }
+
     /** [Fuki] Odhad hlasu mluvčího ze zvuku („žena“ / „muž“), null = nevíme. Nastavuje služba před voláním. */
     @Volatile var hlasMluvciho: String? = null
 
@@ -159,6 +173,7 @@ class AiPrekladac(context: Context, private val zapis: (String) -> Unit) {
         nazevHry = ""
         profil = ""
         pokusuOProfil = 0
+        cestina = ""
         synchronized(nasbirane) { nasbirane.clear() }
         synchronized(historie) { historie.clear() }
         log("[AI: změna hry – profil zapomenut]")
@@ -184,6 +199,8 @@ class AiPrekladac(context: Context, private val zapis: (String) -> Unit) {
                     append("CHARACTERS: Name – gender (male/female/creature), role, how they talk; ...\n")
                     append("TERMS: English term – recommended $jazyk translation (or 'keep'); ...\n")
                     append("ADDRESS: which characters use informal/formal address with each other\n")
+                    append("CZECH: does this game have Czech subtitles? Answer one line: 'official' (Czech is in the game settings), ")
+                    append("'community <name of site, e.g. lokalizace.net / prekladyher.eu / cestiny.cz>' (fan translation exists), or 'none'.\n")
                 }
                 val telo = JSONObject()
                     .put("contents", JSONArray().put(JSONObject().put("role", "user")
@@ -193,6 +210,7 @@ class AiPrekladac(context: Context, private val zapis: (String) -> Unit) {
                 if (odpoved.isNotEmpty()) {
                     profil = odpoved
                     log("[AI: profil hry $nazev připraven (podle Xboxu)]")
+                    zjistiCestinu(odpoved, nazev)
                     runCatching { File(appContext.filesDir, "profil_hry.txt").writeText(odpoved) }
                 }
             } catch (e: Exception) {
@@ -223,6 +241,8 @@ class AiPrekladac(context: Context, private val zapis: (String) -> Unit) {
                     append("CHARACTERS: Name – gender (male/female/creature), role, how they talk; ...\n")
                     append("TERMS: English term – recommended $jazyk translation (or 'keep'); ...\n")
                     append("ADDRESS: which characters use informal/formal address with each other\n")
+                    append("CZECH: does this game have Czech subtitles? Answer one line: 'official' (Czech is in the game settings), ")
+                    append("'community <name of site, e.g. lokalizace.net / prekladyher.eu / cestiny.cz>' (fan translation exists), or 'none'.\n")
                 }
                 val telo = JSONObject()
                     .put("contents", JSONArray().put(JSONObject().put("role", "user")
@@ -236,6 +256,7 @@ class AiPrekladac(context: Context, private val zapis: (String) -> Unit) {
                     profil = odpoved
                     nazevHry = nazev
                     log("[AI: hra = $nazev – profil připraven]")
+                    zjistiCestinu(odpoved, nazev)
                     // [Fuki] tabulka hotových překladů jen pro tuhle hru
                     if (Tabulka.pocet > 0) {
                         val t = Tabulka.nastavHru(nazev)
