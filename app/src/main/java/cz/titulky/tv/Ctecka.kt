@@ -141,6 +141,10 @@ class Ctecka {
                 fun konci(t: String) = t.trimEnd().lastOrNull() in setOf('.', '!', '?', '"', '…', '\'')
                 val napovedaRadek = hotoveRadky.lastOrNull()?.takeIf { r ->
                     if (NAPOVEDA.containsMatchIn(r.text)) return@takeIf true
+                    // [Fuki] kus věty („A crewwoman in training accidentally stumbling upon“) není nápověda:
+                    // začíná členem / zájmenem nebo končí předložkou / spojkou → pokračuje dál, je to dialog
+                    val slovaR = r.text.trim().lowercase().split(Regex("\\s+"))
+                    if (slovaR.size >= 3 && (slovaR.first() in ZACATKY_VETY || slovaR.last().trim(',', '.') in NEDOKONCENE)) return@takeIf false
                     // ve výšce, kde už dřív byla nápověda, a bez interpunkce → nápověda (i zkomolená:
                     // "G neur iterms to pick therm up…")
                     val stredY = (r.top + r.bottom) / 2
@@ -377,10 +381,14 @@ class Ctecka {
         val JMENO = VyberTitulku.JMENO
         /** Nápověda k ovládání: "press/tap/hold/use … to …", tlačítka R1/L2…, symboly tlačítek. */
         /** Slova, kterými nekončí úkol mise, ale klidně první řádek rozdělené repliky. */
+        /** [Fuki] Slova, kterými začíná věta v dialogu, ale ne rozkaz / úkol. */
+        val ZACATKY_VETY = setOf("a", "an", "i", "i'm", "he", "she", "we", "they", "it", "it's", "and", "but", "or", "so",
+            "because", "when", "while", "if", "my", "his", "her", "our", "their", "there", "that's", "what", "who", "why")
         val NEDOKONCENE = setOf(
             "than", "and", "the", "to", "of", "a", "an", "for", "with", "but", "or", "that", "if",
             "in", "on", "at", "you", "we", "i", "he", "she", "they", "is", "are", "was", "be",
-            "my", "your", "our", "their", "his", "her", "this", "so", "as", "from", "about", "just"
+            "my", "your", "our", "their", "his", "her", "this", "so", "as", "from", "about", "just",
+            "upon", "into", "onto", "by", "like", "through", "over", "under", "after", "before", "because", "when", "while", "not", "more", "less"
         )
         /** Stažený tvar ("we're", "don't", "'em") – typický pro dialog. "O'Driscoll" se nepočítá. */
         val STAZENINA = Regex("[a-z]['’][a-z]|(?<![A-Za-z])['’](em|cause|til|round)\\b")

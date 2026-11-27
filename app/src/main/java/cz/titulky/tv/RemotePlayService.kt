@@ -767,6 +767,19 @@ class RemotePlayService : Service() {
                         return@prectiPosledniTitulek
                     }
                 }
+                // [Fuki] titulek byl před chvílí vidět (nebo se teprve vynořoval) a teď se nenašlo nic
+                // → světlé pozadí (podlaha, zeď) ho schovalo: přečíst celou oblast, ve světlé scéně s vytaženým písmem
+                if (surovy.repliky.isNotEmpty()) textVidenKdy = System.currentTimeMillis()
+                else if (!druhyPokus && !uspora && surovy.napoveda == null && System.currentTimeMillis() - textVidenKdy < 4000) {
+                    val znovu = runCatching { celaOblast(vyrez).let { if (jas > 90) zvyraznenyPas(it) ?: it else it } }.getOrNull()
+                    textVidenKdy = 0L // jen jeden pokus – když ani celá oblast nic nenajde, titulek opravdu zmizel
+                    if (znovu != null) {
+                        stKontrast++
+                        zapis("  [titulek zmizel v pozadí – čtu celou oblast znovu]")
+                        cti(c, cislo, zacatek, vyrez, znovu, svetla, druhyPokus = true, odX, odY, sirkaObrazu, vyskaObrazu, ctecka, jas = jas)
+                        return@prectiPosledniTitulek
+                    }
+                }
                 obsazeno[c].set(false)
                 // druhá čtečka mezitím přečetla novější snímek → tenhle výsledek je zastaralý
                 if (cislo < posledniVysledek) return@prectiPosledniTitulek
@@ -1371,6 +1384,8 @@ class RemotePlayService : Service() {
         return if (n == 0) 0 else (soucet / n).toInt()
     }
 
+    /** [Fuki] Kdy čtečka naposledy našla nějaký dialog (i useknutý) – pro druhý pokus ve světlé scéně. */
+    @Volatile private var textVidenKdy = 0L
     private var stKontrast = 0
     private var stNad = 0
     private var cteniNad = 0
@@ -1710,7 +1725,9 @@ class RemotePlayService : Service() {
             }
             val text = blok.joinToString(" ") { it.first.trim() }.replace(Regex("\\s+"), " ").trim()
             val slov = text.split(" ").count { it.any(Char::isLetter) }
-            val tip = slov >= 5 && !Ctecka.jeNesmysl(text) && Ctecka.anglickeSlovo(text)
+            // [Fuki] krátký úkol mise v rohu („Enter M's office“, „Meet Moneypenny“) – stačí 2 slova, když je to rozkaz
+            val ukol = slov in 2..4 && Ctecka.UKOL_GTA.containsMatchIn(text) && Ctecka.spatnychSlov(text) == 0
+            val tip = (slov >= 5 || ukol) && !Ctecka.jeNesmysl(text) && Ctecka.anglickeSlovo(text)
             val box = if (tip) floatArrayOf(
                 o[0] + blok.minOf { it.second.left } / 2f / sirka,
                 o[1] + blok.minOf { it.second.top } / 2f / vyska,

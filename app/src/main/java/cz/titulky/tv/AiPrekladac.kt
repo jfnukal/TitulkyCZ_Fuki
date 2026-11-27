@@ -174,16 +174,33 @@ class AiPrekladac(context: Context, private val zapis: (String) -> Unit) {
                 .put("parts", JSONArray().put(JSONObject().put("text", sb.toString())))))
             .put("generationConfig", JSONObject().put("responseMimeType", "application/json"))
         val text = volej(telo, cteniMs = 6000) ?: return null
-        val json = JSONObject(text.trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim())
-        val pole = json.optJSONArray("t") ?: return null
-        if (pole.length() != repliky.size) return null
-        val vysledky = (0 until pole.length()).map { pole.optString(it).trim() }
+        val vysledky = rozeberOdpoved(text) ?: return null
+        if (vysledky.size != repliky.size) return null
         if (vysledky.any { it.isEmpty() }) return null
         // jméno mluvčího vrátit přesně podle originálu (kdyby ho AI přece jen změnila)
         return vysledky.mapIndexed { i, cs ->
             val jm = JMENO.find(repliky[i])?.groupValues?.get(1)
             if (jm != null && !cs.startsWith("$jm:")) "$jm: " + cs.substringAfter(':', cs).trim() else cs
         }.joinToString("\n")
+    }
+
+    /**
+     * [Fuki] Odpověď AI → seznam překladů. Když AI pošle rozbitý JSON (překlad bez uvozovek,
+     * „*Bond: Moneypenny se zmínila…*“), vytáhnout řádky mezi [ a ] ručně – překlad se neztratí.
+     */
+    private fun rozeberOdpoved(text: String): List<String>? {
+        val cisty = text.trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
+        runCatching {
+            val pole = JSONObject(cisty).optJSONArray("t") ?: return@runCatching null
+            return (0 until pole.length()).map { pole.optString(it).trim() }
+        }
+        val vnitrek = cisty.substringAfter('[', "").substringBeforeLast(']', "")
+        if (vnitrek.isBlank()) return null
+        val radky = vnitrek.split('\n').map { r ->
+            r.trim().trimEnd(',').trim().removeSurrounding("\"").trim('*', ' ').replace("\\\"", "\"")
+        }.filter { it.isNotEmpty() }
+        if (radky.isNotEmpty()) log("[AI: rozbitý JSON – překlad vytažen ručně]")
+        return radky.ifEmpty { null }
     }
 
     /** [Fuki] Hráč změnil hru → zapomenout profil, novou hru poznat znovu (z Xboxu nebo z titulků). */

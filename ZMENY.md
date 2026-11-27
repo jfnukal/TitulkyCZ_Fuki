@@ -4,6 +4,12 @@
 Od verze 0.10 se vyvíjí jen jedna aplikace (dřívější NextGen, větev `master`) – umí „Jen televize“ i „S telefonem“.
 Při každé nové verzi se zvýší číslo v `app/build.gradle.kts` (versionCode + versionName) a sem se dopíše, co je nového.
 
+## 0.20.1-fuki45
+- Titulek na světlém pozadí (podlaha, zeď), který se přečetl jen napůl a pak „zmizel“, se zkusí přečíst ještě jednou celou oblastí s vytaženým písmem (007: „She's waiting for you. Go right in.“).
+- Krátké úkoly v rohu („Enter M's office“, „Meet Moneypenny“) se překládají – stačí 2 slova, když je to rozkaz.
+- Kus věty bez interpunkce („A crewwoman in training accidentally stumbling upon“) už není brán jako nápověda.
+- Rozbitá odpověď AI (překlad bez uvozovek) se nezahodí – překlad se vytáhne ručně.
+
 ## 0.20.1-fuki44
 - **Hraje se** nahoře v nastavení telefonu (záložka Televize): velký název hry, řádek o češtině a tlačítko „Změnil jsem hru“.
 - Češtinu hry zjistí telefon i tehdy, když titulky čte televize (jednou za hru, výsledek si pamatuje).
