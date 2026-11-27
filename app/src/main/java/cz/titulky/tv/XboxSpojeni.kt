@@ -260,6 +260,8 @@ object XboxSpojeni {
 
         // ------------------------------------------------------------------ WebRTC
 
+        private var audioModul: JavaAudioDeviceModule? = null
+
         private fun vytvorPeer() {
             PeerConnectionFactory.initialize(
                 PeerConnectionFactory.InitializationOptions.builder(ctx.applicationContext).createInitializationOptions()
@@ -269,6 +271,7 @@ object XboxSpojeni {
                 .setUseHardwareAcousticEchoCanceler(false)
                 .setUseHardwareNoiseSuppressor(false)
                 .createAudioDeviceModule()
+            audioModul = adm
             val f = PeerConnectionFactory.builder()
                 .setVideoDecoderFactory(DefaultVideoDecoderFactory(if (bezGpu) null else e.eglBaseContext))
                 .setVideoEncoderFactory(DefaultVideoEncoderFactory(e.eglBaseContext, true, true))
@@ -435,8 +438,14 @@ object XboxSpojeni {
             override fun onAddTrack(r: RtpReceiver?, s: Array<out MediaStream>?) {
                 when (val t = r?.track()) {
                     is VideoTrack -> { log("[Xbox] video stopa"); t.addSink(sink) }
-                    // zvuk hraje televize sama – v telefonu ztlumit
-                    is AudioTrack -> t.setEnabled(false)
+                    // zvuk hraje televize sama – nepřehrávat. [Fuki] Pro rozpoznání hlasu (žena/muž) ho ale
+                    // přijímat dál: stopa zapnutá, reproduktor ztlumený, data jdou jen do analýzy výšky hlasu.
+                    is AudioTrack -> if (HlasMluvciho.zapnuto(ctx)) {
+                        audioModul?.setSpeakerMute(true)
+                        t.setVolume(0.0)
+                        runCatching { t.addSink(HlasMluvciho) }.onFailure { t.setEnabled(false) }
+                        log("[Xbox] zvuk jen pro rozpoznání hlasu (ztlumený)")
+                    } else t.setEnabled(false)
                 }
             }
         }

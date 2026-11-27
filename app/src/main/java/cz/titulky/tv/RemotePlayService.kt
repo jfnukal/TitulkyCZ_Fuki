@@ -61,10 +61,11 @@ class RemotePlayService : Service() {
     }
     /** [Fuki] časy posledního překladu (zdroj → ms) pro ukazatel rychlosti */
     private val casyPosledni = LinkedHashMap<String, Long>()
+    private var hlasPosledni = "nevím"
     private fun zapisRychlost(zdroj: String, ms: Long) {
         synchronized(casyPosledni) {
             casyPosledni[zdroj.ifEmpty { "?" }] = ms
-            rychlostPosledni = "čtení $casCteni ms · " + casyPosledni.entries.joinToString(" · ") { "${it.key} ${it.value} ms" }
+            rychlostPosledni = "čtení $casCteni ms · " + casyPosledni.entries.joinToString(" · ") { "${it.key} ${it.value} ms" } + " · hlas: $hlasPosledni"
         }
     }
     private fun statistika(ted: Long) {
@@ -1151,6 +1152,11 @@ class RemotePlayService : Service() {
         // [Fuki] úsporný režim: krátké repliky („Yeah.“, „Come on!“) přeloží Google, AI jen delší věty
         val delsi = repliky.sumOf { r -> r.substringAfter(": ", r).trim().split(Regex("\\s+")).size } >= 6
         aiBezi = ai.zapnuto && !vseZTabulky && (delsi || !AiPrekladac.usporne(this))
+        // [Fuki] kdo mluví – podle výšky hlasu ve zvuku z Xboxu (jen nápověda pro AI)
+        val hlas = if (naXboxu && HlasMluvciho.zapnuto(this) && System.currentTimeMillis() - HlasMluvciho.posledniData < 3000) HlasMluvciho.odhad() else null
+        ai.hlasMluvciho = hlas?.first
+        if (hlas != null) zapis("  [hlas: ${hlas.first}, ${hlas.second} Hz]")
+        synchronized(casyPosledni) { hlasPosledni = hlas?.let { "${it.first} ${it.second} Hz" } ?: "nevím" }
         if (aiBezi) ai.preloz(cislo, repliky, cil) { lepsi ->
             stPreklad("ai", System.currentTimeMillis() - zacatekAi)
             // [Fuki] AI přišla pozdě (Googlův překlad už se čte > 2 s) → titulek nepřepisovat, ať neskáče

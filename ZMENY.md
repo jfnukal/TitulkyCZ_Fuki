@@ -4,6 +4,9 @@
 Od verze 0.10 se vyvíjí jen jedna aplikace (dřívější NextGen, větev `master`) – umí „Jen televize“ i „S telefonem“.
 Při každé nové verzi se zvýší číslo v `app/build.gradle.kts` (versionCode + versionName) a sem se dopíše, co je nového.
 
+## 0.20.1-fuki42
+- **Rod mluvčího podle hlasu (pokus):** zvuk z Xboxu se přijímá ztlumeně a z výšky hlasu (autokorelace, 75–320 Hz) se odhadne žena / muž za posledních 2,5 s. AI dostane nápovědu, v jakém rodě má mluvčí mluvit. Telefon → Úpravy (u AI) přepínač Rozpoznávat / Vypnuto; výsledek v Pokročilé → Rychlost („hlas: žena 212 Hz“) a v diagnostice.
+
 ## 0.20.1-fuki41
 - **Kvalitně / Rychle** (telefon → Úpravy, u AI): výchozí Kvalitně – titulek počká na AI až 1,8 s a pak se už nemění (konec přeskakování Google → AI). Rychle = dosavadní chování.
 

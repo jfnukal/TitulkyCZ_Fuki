@@ -737,6 +737,12 @@ class TelefonActivity : Activity() {
                 prefs.edit().putBoolean(AiPrekladac.PREF_USPORNE, i == 1).apply(); obnovUpravy()
             })
             napoveda("Úsporně: krátké repliky („Yeah.“, „Come on!“) přeloží Google zdarma, AI jen věty od 6 slov. Ušetří zhruba polovinu dotazů.")
+            stitek("Rod mluvčího podle hlasu")
+            val rh = HlasMluvciho.zapnuto(this)
+            pridej(radekVoleb(listOf("Rozpoznávat" to rh, "Vypnuto" to !rh)) { i ->
+                prefs.edit().putBoolean(HlasMluvciho.PREF_ZAP, i == 0).apply(); obnovUpravy()
+            })
+            napoveda("Z výšky hlasu ve zvuku hry pozná, jestli mluví žena nebo muž, a řekne to AI (Moneypenny pak mluví v ženském rodě). Zvuk se v telefonu nepřehrává. Projeví se po dalším připojení k Xboxu. Výsledek je vidět v Pokročilých → Rychlost.")
             stitek("Rychlost nebo kvalita")
             val kv = AiPrekladac.kvalitne(this)
             pridej(radekVoleb(listOf("Kvalitně" to kv, "Rychle" to !kv)) { i ->

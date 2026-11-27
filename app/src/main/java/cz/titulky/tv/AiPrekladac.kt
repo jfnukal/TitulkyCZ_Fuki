@@ -59,6 +59,9 @@ class AiPrekladac(context: Context, private val zapis: (String) -> Unit) {
      * Přeloží repliky (každá může začínat „Jméno: “) s kontextem. Výsledek (repliky spojené \n)
      * vrací na hlavním vlákně; při chybě nebo přeskočení nevolá nic.
      */
+    /** [Fuki] Odhad hlasu mluvčího ze zvuku („žena“ / „muž“), null = nevíme. Nastavuje služba před voláním. */
+    @Volatile var hlasMluvciho: String? = null
+
     fun preloz(cislo: Long, repliky: List<String>, cil: String, hotovo: (String) -> Unit) {
         if (!zapnuto || repliky.isEmpty()) return
         if (System.currentTimeMillis() < pauzaDo) return
@@ -112,6 +115,11 @@ class AiPrekladac(context: Context, private val zapis: (String) -> Unit) {
         sb.append("- Return JSON {\"t\": [...]} with exactly ${repliky.size} item(s), same order as the input lines.\n")
         sb.append("- A line may start with a speaker prefix \"Name: \". Keep the prefix exactly as is (never translate names) and translate only the rest.\n")
         sb.append("- Use the correct grammatical gender of the speaker and of the person addressed (use the game profile and previous lines). If unknown, prefer the gender of the main character from the profile.\n")
+        hlasMluvciho?.let { h ->
+            val en = if (h == "žena") "FEMALE" else "MALE"
+            sb.append("- VOICE HINT (from audio pitch analysis, usually right): the lines below without a speaker prefix are spoken by a $en voice. ")
+            sb.append("Use $en grammatical gender for the speaker's first-person forms (e.g. \"byl/byla jsem\"), unless the profile clearly says otherwise for a named speaker.\n")
+        }
         sb.append("- Keep the established form of address (informal/formal) consistent with previous lines.\n")
         sb.append("- Proper nouns and game terms: follow the glossary in the profile; otherwise keep names untranslated.\n")
         sb.append("- Natural, short, spoken $jazyk. Fix obvious OCR errors silently. No explanations.\n")
