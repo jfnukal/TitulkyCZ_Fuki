@@ -403,6 +403,24 @@ class TelefonActivity : Activity() {
     private var hraText: TextView? = null
     private var cestinaText: TextView? = null
     private var cestinaZjistuji = ""
+    /** [Fuki] Okno: má hra češtinu, jak ji zapnout, zdroj; „Není to pravda“ a „Zjistit znovu“. */
+    private fun oknoCestiny() {
+        val hra = RemotePlayService.hraNaXboxu
+        if (hra.isEmpty()) return
+        val kratce = AiPrekladac.cestinaUlozena(this, hra) ?: "Zatím nezjištěno."
+        val podrobne = AiPrekladac.cestinaPodrobne(this, hra)
+        val b = android.app.AlertDialog.Builder(this)
+            .setTitle(hra)
+            .setMessage(kratce.substringBefore(" – klepni") + (if (podrobne.isNotEmpty()) "\n\n$podrobne" else ""))
+            .setPositiveButton("OK", null)
+            .setNeutralButton("Zjistit znovu") { _, _ ->
+                AiPrekladac.cestinaNastav(this, hra, null); cestinaZjistuji = ""
+            }
+        if (kratce.startsWith("Oficiální") || kratce.startsWith("Komunitní"))
+            b.setNegativeButton("Není to pravda") { _, _ -> AiPrekladac.cestinaNastav(this, hra, AiPrekladac.NEMA) }
+        b.show()
+    }
+
     /** [Fuki] Telefon se sám zeptá AI, jestli hra má češtinu (jednou za hru, výsledek se uloží). */
     private fun zjistiCestinu(hra: String) {
         if (cestinaZjistuji == hra) return
@@ -417,7 +435,7 @@ class TelefonActivity : Activity() {
             hraText?.text = hra.ifEmpty { "Zatím nevím" }
             cestinaText?.text = when {
                 hra.isEmpty() -> "Xbox hru zatím nehlásí – AI ji pozná podle titulků."
-                else -> RemotePlayService.cestinaHry.ifEmpty { AiPrekladac.cestinaUlozena(this@TelefonActivity, hra) }
+                else -> AiPrekladac.cestinaUlozena(this@TelefonActivity, hra)
                     ?: if (AiPrekladac.klic(this@TelefonActivity).isEmpty()) "Češtinu zjistí AI – nastav klíč v sekci Překlad."
                     else { zjistiCestinu(hra); "Zjišťuji, jestli má hra češtinu…" }
             }
@@ -498,6 +516,9 @@ class TelefonActivity : Activity() {
         hraText = Metro.text(c, "", 18f, Color.WHITE, 700)
         kartaText.addView(hraText)
         cestinaText = Metro.text(c, "", 12f, Metro.ZLUTA, 400).apply { setLineSpacing(0f, 1.2f) }
+        // [Fuki] klepnutí na kartu → jak zapnout češtinu, zdroj; možnost opravit, když AI netrefila
+        karta.isClickable = true
+        karta.setOnClickListener { oknoCestiny() }
         kartaText.addView(cestinaText, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) })
         karta.addView(kartaText, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         karta.addView(Metro.text(c, "Změnil\njsem hru", 12f, Color.WHITE, 600).apply {

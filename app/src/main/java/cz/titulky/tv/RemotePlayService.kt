@@ -422,12 +422,13 @@ class RemotePlayService : Service() {
     private val hlidacCestiny: Runnable = object : Runnable {
         override fun run() {
             if (!aktivni) return
-            val c = ai.cestina
+            val c = hraNaXboxu.takeIf { it.isNotEmpty() }?.let { AiPrekladac.cestinaUlozena(this@RemotePlayService, it) }
+                ?.takeIf { it.startsWith("Oficiální") } ?: ""
             cestinaHry = c
             if (c.isNotEmpty() && c != cestinaOznamena) {
                 cestinaOznamena = c
                 zapis("[čeština: $c]")
-                if (c.startsWith("Oficiální")) ukazInfo("$hraNaXboxu: ${c.lowercase()}", 10_000)
+                if (c.startsWith("Oficiální")) ukazInfo("$hraNaXboxu má oficiální češtinu – zapni ji ve hře (jak: v telefonu klepni na Hraje se).", 10_000)
             }
             ui.postDelayed(this, 10_000)
         }
