@@ -416,7 +416,12 @@ class TelefonActivity : Activity() {
             .setNeutralButton("Zjistit znovu") { _, _ ->
                 AiPrekladac.cestinaNastav(this, hra, null); cestinaZjistuji = ""
             }
-        if (kratce.startsWith("Oficiální") || kratce.startsWith("Komunitní"))
+        val odkaz = AiPrekladac.cestinaOdkaz(this, hra)
+        if (kratce.startsWith("Komunitní") && odkaz != null)
+            b.setNegativeButton("Otevřít stránku") { _, _ ->
+                runCatching { startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(odkaz))) }
+            }
+        else if (kratce.startsWith("Oficiální"))
             b.setNegativeButton("Není to pravda") { _, _ -> AiPrekladac.cestinaNastav(this, hra, AiPrekladac.NEMA) }
         b.show()
     }

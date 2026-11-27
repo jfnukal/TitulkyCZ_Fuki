@@ -73,14 +73,14 @@ class AiPrekladac(context: Context, private val zapis: (String) -> Unit) {
         val l = r.lowercase()
         cestina = when {
             l.startsWith("official") && zdroj.isNotEmpty() -> "Oficiální čeština – klepni, jak ji zapnout."
-            l.startsWith("community") -> "Komunitní čeština (${r.substringAfter(" ", "").trim().ifEmpty { "jen PC" }}) – klepni pro víc."
+            l.startsWith("community") && zdroj.isNotEmpty() -> "Komunitní čeština (${zdroj.substringAfter("://").substringBefore('/').removePrefix("www.")}) – klepni pro víc."
             else -> ""
         }
         val podrobnosti = buildString {
             when {
                 cestina.startsWith("Oficiální") -> append("Jak zapnout:\n").append(jak.ifEmpty { "Na Xboxu se jazyk hry většinou řídí jazykem konzole (Nastavení → Systém → Jazyk a oblast). Jinak v menu hry: Možnosti → Jazyk / Titulky." })
-                cestina.startsWith("Komunitní") -> append("Komunitní překlad je většinou jen pro PC – na Xbox ho nainstalovat nejde. ")
-                    .append("Jeho texty ale můžu převést do tabulky překladů (jako RDR2) – stáhni ho a pošli mi soubor.")
+                cestina.startsWith("Komunitní") -> append("Fanouškovský překlad je pro PC – na Xbox ho nainstalovat nejde. ")
+                    .append("Stáhni ho (tlačítko Otevřít stránku → Stáhnout ZIP) a pošli ho Claudovi – převede ho do tabulky překladů jako u RDR2.")
                 else -> append("Oficiální čeština ve hře není – titulky překládá aplikace.")
             }
             if (zdroj.isNotEmpty()) append("\n\nZdroj: ").append(zdroj)
@@ -96,8 +96,10 @@ class AiPrekladac(context: Context, private val zapis: (String) -> Unit) {
         runCatching { profilVlakno.execute {
             val dotaz = "Use Google Search. Question: can the Xbox video game \"$hra\" be played with CZECH subtitles or interface text " +
                 "(official, from the publisher)? Check the official list of supported languages (Xbox Store, Steam, publisher site, " +
-                "Czech reviews often state 'Čeština: ano/ne'). Answer 'official' ONLY if a source explicitly lists Czech; " +
-                "if Czech is missing from the list or you are not sure, answer 'none'. Reply with exactly these lines:\n" +
+                "Czech reviews often state 'Čeština: ano/ne'). Answer 'official' ONLY if a source explicitly lists Czech. " +
+                "If there is no official Czech, ALSO search the Czech fan-translation sites lokalizace.net, prekladyher.eu and cestiny.cz " +
+                "(e.g. query: \"$hra\" čeština lokalizace) – if a fan translation page for this game exists, answer 'community' " +
+                "and put the exact page URL into SOURCE. If nothing is found or you are not sure, answer 'none'. Reply with exactly these lines:\n" +
                 "CZECH: official | community <site of a Czech fan translation, e.g. prekladyher.eu / lokalizace.net / cestiny.cz> | none\n" +
                 "SOURCE: <URL that proves it, or -> \n" +
                 "HOW: <only if official: 1–2 short sentences IN CZECH how to switch the game to Czech on Xbox, otherwise ->"
@@ -368,6 +370,9 @@ class AiPrekladac(context: Context, private val zapis: (String) -> Unit) {
         const val NEMA = "Česky hra není – překládá aplikace."
         /** [Fuki] Uložená zpráva o češtině hry (null = ještě nezjištěno). */
         fun cestinaUlozena(c: Context, hra: String): String? = prefs(c).getString(KLIC_CESTINA + hra.lowercase(), null)
+        /** [Fuki] Odkaz ze zdroje (stránka s češtinou), nebo null. */
+        fun cestinaOdkaz(c: Context, hra: String): String? =
+            Regex("https?://\\S+").find(cestinaPodrobne(c, hra))?.value?.trimEnd('.', ',', ')')
         fun cestinaPodrobne(c: Context, hra: String): String = prefs(c).getString(KLIC_CESTINA_PODROBNE + hra.lowercase(), null) ?: ""
         /** [Fuki] „Není to pravda“ / „Zjistit znovu“ z telefonu. */
         fun cestinaNastav(c: Context, hra: String, zprava: String?) {

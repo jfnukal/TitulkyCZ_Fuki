@@ -4,6 +4,9 @@
 Od verze 0.10 se vyvíjí jen jedna aplikace (dřívější NextGen, větev `master`) – umí „Jen televize“ i „S telefonem“.
 Při každé nové verzi se zvýší číslo v `app/build.gradle.kts` (versionCode + versionName) a sem se dopíše, co je nového.
 
+## 0.20.1-fuki48
+- Hledání komunitní češtiny přímo na lokalizace.net, prekladyher.eu a cestiny.cz (s odkazem na stránku). V okně „Hraje se“ tlačítko **Otevřít stránku**.
+
 ## 0.20.1-fuki47
 - Čeština hry se zjišťuje přísně: „oficiální“ jen se zdrojem (odkazem), jinak „není“ (u 007 First Light AI chybně tvrdila, že češtinu má).
 - Klepnutí na kartu **Hraje se** → okno: jak češtinu zapnout, zdroj, tlačítka „Není to pravda“ a „Zjistit znovu“.
