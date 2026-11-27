@@ -427,7 +427,7 @@ class RemotePlayService : Service() {
             if (c.isNotEmpty() && c != cestinaOznamena) {
                 cestinaOznamena = c
                 zapis("[čeština: $c]")
-                if (c.contains("oficiální")) ukazInfo(c, 10_000)
+                if (c.startsWith("Oficiální")) ukazInfo("$hraNaXboxu: ${c.lowercase()}", 10_000)
             }
             ui.postDelayed(this, 10_000)
         }

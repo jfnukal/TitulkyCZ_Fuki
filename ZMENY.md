@@ -4,6 +4,10 @@
 Od verze 0.10 se vyvíjí jen jedna aplikace (dřívější NextGen, větev `master`) – umí „Jen televize“ i „S telefonem“.
 Při každé nové verzi se zvýší číslo v `app/build.gradle.kts` (versionCode + versionName) a sem se dopíše, co je nového.
 
+## 0.20.1-fuki44
+- **Hraje se** nahoře v nastavení telefonu (záložka Televize): velký název hry, řádek o češtině a tlačítko „Změnil jsem hru“.
+- Češtinu hry zjistí telefon i tehdy, když titulky čte televize (jednou za hru, výsledek si pamatuje).
+
 ## 0.20.1-fuki43
 - **Má hra češtinu?** AI při sestavení profilu hry vyhledá na webu, jestli hra má oficiální češtinu nebo komunitní překlad. Oficiální → hláška na TV „zapni češtinu v nastavení hry“; komunitní → v telefonu (Úpravy) kde ji najít a že jde převést do tabulky.
 

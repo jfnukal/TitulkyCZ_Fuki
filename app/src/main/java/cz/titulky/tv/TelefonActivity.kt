@@ -401,12 +401,26 @@ class TelefonActivity : Activity() {
     private var pokrocile = false
     /** [Fuki] Živé údaje v úpravách: hra z Xboxu a rychlost překladu (obnovuje se každou sekundu). */
     private var hraText: TextView? = null
+    private var cestinaText: TextView? = null
+    private var cestinaZjistuji = ""
+    /** [Fuki] Telefon se sám zeptá AI, jestli hra má češtinu (jednou za hru, výsledek se uloží). */
+    private fun zjistiCestinu(hra: String) {
+        if (cestinaZjistuji == hra) return
+        cestinaZjistuji = hra
+        val ai = AiPrekladac(this) { }
+        ai.jenCestina(hra) { ai.zavri() }
+    }
     private var rychlostText: TextView? = null
     private val obnovZive = object : Runnable {
         override fun run() {
             val hra = RemotePlayService.hraNaXboxu
-            hraText?.text = if (hra.isNotEmpty()) "Hraje se: $hra (podle Xboxu) – tabulka a AI se nastavily samy." else "Hru zatím Xbox nehlásí – AI ji pozná podle titulků."
-            RemotePlayService.cestinaHry.takeIf { it.isNotEmpty() }?.let { hraText?.append("\n★ $it") }
+            hraText?.text = hra.ifEmpty { "Zatím nevím" }
+            cestinaText?.text = when {
+                hra.isEmpty() -> "Xbox hru zatím nehlásí – AI ji pozná podle titulků."
+                else -> RemotePlayService.cestinaHry.ifEmpty { AiPrekladac.cestinaUlozena(this@TelefonActivity, hra) }
+                    ?: if (AiPrekladac.klic(this@TelefonActivity).isEmpty()) "Češtinu zjistí AI – nastav klíč v sekci Překlad."
+                    else { zjistiCestinu(hra); "Zjišťuji, jestli má hra češtinu…" }
+            }
             rychlostText?.text = buildString {
                 append("Poslední titulek: ").append(RemotePlayService.rychlostPosledni.ifEmpty { "zatím nic" })
                 append("\nZa posledních 30 s: ").append(RemotePlayService.rychlostPrumer.ifEmpty { "zatím nic" })
@@ -471,6 +485,33 @@ class TelefonActivity : Activity() {
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
         fun pridej(v: View, nahore: Int = 0) = obal.addView(v,
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(nahore) })
+
+        // ---- [Fuki] Hraje se: název hry, čeština, Změnil jsem hru – nahoře, ať nezapadne
+        val karta = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(Metro.MODRA)
+            setPadding(dp(14), dp(12), dp(10), dp(12))
+        }
+        val kartaText = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        kartaText.addView(Metro.text(c, "Hraje se", 12f, Metro.TEXT_NA_MODRE, 600))
+        hraText = Metro.text(c, "", 18f, Color.WHITE, 700)
+        kartaText.addView(hraText)
+        cestinaText = Metro.text(c, "", 12f, Metro.ZLUTA, 400).apply { setLineSpacing(0f, 1.2f) }
+        kartaText.addView(cestinaText, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) })
+        karta.addView(kartaText, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        karta.addView(Metro.text(c, "Změnil\njsem hru", 12f, Color.WHITE, 600).apply {
+            gravity = Gravity.CENTER
+            background = Metro.pozadi(Metro.MODRA_VYBER, Metro.ZLUTA)
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+            isClickable = true
+            setOnClickListener {
+                RemotePlayService.zmenaHry(this@TelefonActivity)
+                cestinaZjistuji = ""
+                android.widget.Toast.makeText(this@TelefonActivity, "Zjišťuji novou hru…", android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(8) })
+        pridej(karta, 8)
 
         // ---- náhled: herní scéna a na ní titulek tam, kde bude na televizi
         val nahled = FrameLayout(this)
@@ -725,12 +766,6 @@ class TelefonActivity : Activity() {
             if (Tabulka.pocet > 0) Metro.ZLUTA else Metro.TEXT_NA_MODRE) { vyberTabulku() },
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply { leftMargin = dp(4) })
         pridej(radekAi)
-        hraText = Metro.text(c, "", 12f, Metro.OBRYS, 400).apply { setLineSpacing(0f, 1.2f) }
-        pridej(hraText!!, 6)
-        pridej(volbaDl("Změnil jsem hru", false) {
-            RemotePlayService.zmenaHry(this)
-            android.widget.Toast.makeText(this, "Zjišťuji novou hru…", android.widget.Toast.LENGTH_SHORT).show()
-        }, 6)
         if (aiZap) {
             stitek("AI překládá")
             val usp = AiPrekladac.usporne(this)

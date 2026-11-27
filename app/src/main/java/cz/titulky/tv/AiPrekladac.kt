@@ -67,10 +67,28 @@ class AiPrekladac(context: Context, private val zapis: (String) -> Unit) {
         val l = r.lowercase()
         cestina = when {
             l.startsWith("official") -> "Hra $hra má oficiální češtinu – zapni ji v nastavení hry (titulky / jazyk). Bude lepší než překlad."
-            l.startsWith("community") -> "Pro $hra existuje komunitní čeština (${r.substringAfter(" ", "").trim().ifEmpty { "hledej na lokalizace.net / prekladyher.eu" }}). Na konzoli ji nainstalovat nejde – ale její texty můžeš převést do tabulky (jako RDR2)."
+            l.startsWith("community") -> "Komunitní čeština (${r.substringAfter(" ", "").trim().ifEmpty { "lokalizace.net / prekladyher.eu" }}) – na konzoli nejde nainstalovat, ale dá se převést do tabulky (jako RDR2)."
             else -> ""
         }
-        if (cestina.isNotEmpty()) log("[AI: čeština pro hru – $r]")
+        if (cestina.startsWith("Hra ")) cestina = "Oficiální čeština – zapni ji v nastavení hry (titulky / jazyk). Bude lepší než překlad."
+        log("[AI: čeština pro hru – $r]")
+        runCatching { prefs(appContext).edit().putString("cestina:" + hra.lowercase(), cestina.ifEmpty { NEMA }).apply() }
+    }
+
+    /** [Fuki] Jen zjistit češtinu hry (telefon v režimu „titulky čte televize“). Výsledek na hlavním vlákně. */
+    fun jenCestina(hra: String, hotovo: (String) -> Unit) {
+        runCatching { profilVlakno.execute {
+            val dotaz = "Use Google Search: does the video game \"$hra\" have Czech subtitles (on Xbox)? " +
+                "Answer exactly one line: 'CZECH: official' (Czech is in the game), " +
+                "'CZECH: community <site, e.g. lokalizace.net / prekladyher.eu / cestiny.cz>' (fan translation for PC exists) or 'CZECH: none'."
+            val telo = JSONObject()
+                .put("contents", JSONArray().put(JSONObject().put("role", "user")
+                    .put("parts", JSONArray().put(JSONObject().put("text", dotaz)))))
+                .put("tools", JSONArray().put(JSONObject().put("google_search", JSONObject())))
+            val odpoved = runCatching { volej(telo, cteniMs = 30_000) }.getOrNull().orEmpty()
+            if (odpoved.isNotBlank()) zjistiCestinu(odpoved, hra)
+            ui.post { hotovo(if (odpoved.isBlank()) "" else cestina.ifEmpty { NEMA }) }
+        } }
     }
 
     /** [Fuki] Odhad hlasu mluvčího ze zvuku („žena“ / „muž“), null = nevíme. Nastavuje služba před voláním. */
@@ -315,6 +333,10 @@ class AiPrekladac(context: Context, private val zapis: (String) -> Unit) {
 
     companion object {
         const val PREF_KLIC = "aiKlic"
+        /** [Fuki] Hra oficiální ani komunitní češtinu nemá. */
+        const val NEMA = "Česky hra není – překládá aplikace."
+        /** [Fuki] Uložená zpráva o češtině hry (null = ještě nezjištěno). */
+        fun cestinaUlozena(c: Context, hra: String): String? = prefs(c).getString("cestina:" + hra.lowercase(), null)
         const val PREF_ZAP = "aiZap"
         private fun prefs(c: Context) = c.getSharedPreferences("gamelingo", Context.MODE_PRIVATE)
         fun klic(c: Context): String =
