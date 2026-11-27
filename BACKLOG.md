@@ -16,3 +16,8 @@
 - **Příběhový režim** (čtecí fronta + SkladaniVet – skládání nedokončených vět přes více titulků). Zvážit pro AI a hlas.
 - **Přijímače pro LG (webOS) a Samsung (Tizen)** – titulky z telefonu na ne-Android TV.
 - Opravy PS5 (zasekávání, dvojitý zvuk) – až se PS5 zapne.
+
+## Komunitní čeština jako tabulka (příští verze, „přílepek“)
+- Když se najde komunitní čeština (lokalizace.net, prekladyher.eu, cestiny.cz): nabídnout stažení ZIPu v telefonu.
+- Známý formát → telefon ho sám převede do tabulky (jen pro sebe, nešířit); neznámý → hláška „pošli soubor Claudovi“.
+- Případně jednotný JSON / TSV formát tabulky, do kterého se každá čeština převede.

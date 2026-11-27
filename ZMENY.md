@@ -4,6 +4,9 @@
 Od verze 0.10 se vyvíjí jen jedna aplikace (dřívější NextGen, větev `master`) – umí „Jen televize“ i „S telefonem“.
 Při každé nové verzi se zvýší číslo v `app/build.gradle.kts` (versionCode + versionName) a sem se dopíše, co je nového.
 
+## 0.20.1-fuki49
+- TV, okno O aplikaci: tlačítka se už neslévají („Aktualizace“, „Průvodce“, „Změnil jsem hru“ s mezerami).
+
 ## 0.20.1-fuki48
 - Hledání komunitní češtiny přímo na lokalizace.net, prekladyher.eu a cestiny.cz (s odkazem na stránku). V okně „Hraje se“ tlačítko **Otevřít stránku**.
 

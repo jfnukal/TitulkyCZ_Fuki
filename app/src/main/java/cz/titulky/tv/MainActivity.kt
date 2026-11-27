@@ -866,13 +866,23 @@ class MainActivity : Activity() {
         android.app.AlertDialog.Builder(this)
             .setTitle("O aplikaci")
             .setView(ScrollView(this).apply { addView(obsah) })
-            .setPositiveButton("Zkontrolovat aktualizace") { _, _ -> Aktualizace.zkontroluj(this, rucne = true) }
+            .setPositiveButton("Aktualizace") { _, _ -> Aktualizace.zkontroluj(this, rucne = true) }
             .setNeutralButton("Změnil jsem hru") { _, _ ->
                 RemotePlayService.zmenaHry(this)
                 android.widget.Toast.makeText(this, if (RemotePlayService.aktivni) "Zjišťuji novou hru…" else "Překlad neběží", android.widget.Toast.LENGTH_SHORT).show()
             }
-            .setNegativeButton("Průvodce nastavením") { _, _ -> spustPruvodce() }
-            .show()
+            .setNegativeButton("Průvodce") { _, _ -> spustPruvodce() }
+            .show().also { dlg ->
+                // [Fuki] tlačítka na TV od sebe (jinak se texty slijí: „AktualizacePrůvodce…“)
+                listOf(android.content.DialogInterface.BUTTON_POSITIVE, android.content.DialogInterface.BUTTON_NEGATIVE,
+                    android.content.DialogInterface.BUTTON_NEUTRAL).forEach { k ->
+                    dlg.getButton(k)?.let { b ->
+                        (b.layoutParams as? android.view.ViewGroup.MarginLayoutParams)?.let { lp ->
+                            lp.marginStart = (8 * d).toInt(); lp.marginEnd = (8 * d).toInt(); b.layoutParams = lp
+                        }
+                    }
+                }
+            }
     }
 
     @Deprecated("Activity API")
