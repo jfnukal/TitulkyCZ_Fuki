@@ -130,6 +130,15 @@ object Tabulka {
         return shoda.firstOrNull()?.soubor
     }
 
+    /** [Fuki] Pro hranou hru je nahraná tabulka (komunitní čeština) → AI netřeba, šetří se kredit. */
+    fun maTabulkuHry(): Boolean = aktivni != null
+
+    /** [Fuki] Má hra s tímhle názvem nahranou tabulku? (pro kartu Hraje se v telefonu) */
+    fun maTabulku(nazev: String): Boolean {
+        val n = norm(nazev)
+        return indexy.any { ix -> (listOf(ix.hra) + ix.aliasy).map { norm(it) }.any { a -> a.length >= 3 && (n.contains(a) || a.contains(n)) } }
+    }
+
     /** [Fuki] Změna hry: zase používat všechny tabulky, dokud se nepozná nová hra. */
     fun vsechny() { aktivni = null }
 

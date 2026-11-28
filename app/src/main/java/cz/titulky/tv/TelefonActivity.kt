@@ -445,6 +445,7 @@ class TelefonActivity : Activity() {
             hraText?.text = hra.ifEmpty { "Zatím nevím" }
             cestinaText?.text = when {
                 hra.isEmpty() -> "Xbox hru zatím nehlásí – AI ji pozná podle titulků."
+                Tabulka.maTabulku(hra) -> "Čeština nahraná (tabulka) – AI se nepoužívá, šetří kredit. Co v tabulce chybí, přeloží Google."
                 else -> AiPrekladac.cestinaUlozena(this@TelefonActivity, hra)
                     ?: if (AiPrekladac.klic(this@TelefonActivity).isEmpty()) "Češtinu zjistí AI – nastav klíč v sekci Překlad."
                     else { zjistiCestinu(hra); "Zjišťuji, jestli má hra češtinu…" }

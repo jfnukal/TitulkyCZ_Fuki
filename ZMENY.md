@@ -4,6 +4,9 @@
 Od verze 0.10 se vyvíjí jen jedna aplikace (dřívější NextGen, větev `master`) – umí „Jen televize“ i „S telefonem“.
 Při každé nové verzi se zvýší číslo v `app/build.gradle.kts` (versionCode + versionName) a sem se dopíše, co je nového.
 
+## 0.20.1-fuki52
+- Hra s nahranou komunitní češtinou (tabulkou): AI se vůbec nepoužívá (ani profil hry) – šetří kredit. Co v tabulce chybí, přeloží Google. V kartě Hraje se: „Čeština nahraná – AI se nepoužívá“.
+
 ## 0.20.1-fuki51
 - Tabulka: když je na obrazovce jen kus dlouhé repliky, ukáže se jen odpovídající část českého překladu (po větách) – ne celé 3 řádky dopředu.
 

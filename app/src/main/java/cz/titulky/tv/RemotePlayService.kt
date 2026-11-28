@@ -1183,7 +1183,8 @@ class RemotePlayService : Service() {
         val zacatekAi = System.currentTimeMillis()
         // [Fuki] úsporný režim: krátké repliky („Yeah.“, „Come on!“) přeloží Google, AI jen delší věty
         val delsi = repliky.sumOf { r -> r.substringAfter(": ", r).trim().split(Regex("\\s+")).size } >= 6
-        aiBezi = ai.zapnuto && !vseZTabulky && (delsi || !AiPrekladac.usporne(this))
+        // [Fuki] hra má nahranou komunitní češtinu → AI vůbec ne (šetří kredit); co v tabulce není, přeloží Google
+        aiBezi = ai.zapnuto && !vseZTabulky && !Tabulka.maTabulkuHry() && (delsi || !AiPrekladac.usporne(this))
         // [Fuki] kdo mluví – podle výšky hlasu ve zvuku z Xboxu (jen nápověda pro AI)
         val hlas = if (naXboxu && HlasMluvciho.zapnuto(this) && System.currentTimeMillis() - HlasMluvciho.posledniData < 3000) HlasMluvciho.odhad() else null
         ai.hlasMluvciho = hlas?.first
@@ -2144,7 +2145,8 @@ class RemotePlayService : Service() {
                         if (t == null) Tabulka.vsechny()
                         zapis(if (t != null) "[tabulka pro tuto hru: $t]" else "[pro tuto hru tabulka není – používám všechny]")
                     }
-                    if (ai.zapnuto) ai.znamaHra(nazev, nast.jazykNeboCs)
+                    if (Tabulka.maTabulkuHry()) zapis("[AI vypnutá – hra má nahranou češtinu, zbytek přeloží Google]")
+                    else if (ai.zapnuto) ai.znamaHra(nazev, nast.jazykNeboCs)
                 }
             }.apply { isDaemon = true; name = "hra-xbox" }.start()
             ui.postDelayed(this, 300_000)
