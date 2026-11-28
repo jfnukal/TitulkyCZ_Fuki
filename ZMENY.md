@@ -4,6 +4,9 @@
 Od verze 0.10 se vyvíjí jen jedna aplikace (dřívější NextGen, větev `master`) – umí „Jen televize“ i „S telefonem“.
 Při každé nové verzi se zvýší číslo v `app/build.gradle.kts` (versionCode + versionName) a sem se dopíše, co je nového.
 
+## 0.20.1-fuki51
+- Tabulka: když je na obrazovce jen kus dlouhé repliky, ukáže se jen odpovídající část českého překladu (po větách) – ne celé 3 řádky dopředu.
+
 ## 0.20.1-fuki50
 - **Komunitní čeština → tabulka:** klepni na kartu Hraje se → „Otevřít stránku“ (stáhni ZIP) → „Nahrát staženou“. Telefon sám převede formáty s angličtinou i češtinou (.po, .xliff, .csv/.tsv s hlavičkou, .json, naše .tsv). Zabalená herní data (.rpkg, .pak…) neumí – řekne „pošli Claudovi“.
 - Tabulka z češtiny zůstává jen v telefonu (osobní použití).

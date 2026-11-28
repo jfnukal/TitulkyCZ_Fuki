@@ -180,18 +180,46 @@ object Tabulka {
             ix.podleZacatku[n.substring(0, KUS)]?.let { seznam ->
                 for (k in seznam.take(400)) {
                     if (k.length < n.length + KUS) continue
-                    if (vzdalenost(n, k.substring(0, n.length), povoleno) <= povoleno) ix.presne[k]?.let { nalezene += it }
+                    if (vzdalenost(n, k.substring(0, n.length), povoleno) <= povoleno)
+                        ix.presne[k]?.let { cs -> castPrekladu(cs, n.length.toDouble() / k.length, zacatek = true)?.let { nalezene += it } }
                 }
             }
             ix.podleKonce[n.substring(n.length - KUS)]?.let { seznam ->
                 for (k in seznam.take(400)) {
                     if (k.length < n.length + KUS) continue
-                    if (vzdalenost(n, k.substring(k.length - n.length), povoleno) <= povoleno) ix.presne[k]?.let { nalezene += it }
+                    if (vzdalenost(n, k.substring(k.length - n.length), povoleno) <= povoleno)
+                        ix.presne[k]?.let { cs -> castPrekladu(cs, n.length.toDouble() / k.length, zacatek = false)?.let { nalezene += it } }
                 }
             }
             if (nalezene.size > 1) return null
         }
         return nalezene.singleOrNull()
+    }
+
+    /**
+     * [Fuki] Z překladu dlouhé repliky vzít jen tu část, která je teď na obrazovce
+     * (hra ukazuje repliku po kouscích – nesmí se hned ukázat celé 3 řádky dopředu).
+     * Český text se dělí na věty; vezme se tolik vět ze začátku / konce, kolik odpovídá délce anglické části.
+     * Když to nejde rozumně trefit, vrátí null (přeloží to AI / Google).
+     */
+    private fun castPrekladu(cs: String, podil: Double, zacatek: Boolean): String? {
+        val vety = Regex("(?<=[.!?…])\\s+").split(cs.trim()).filter { it.isNotBlank() }
+        if (vety.size < 2) return null
+        val celkem = vety.sumOf { it.length }.toDouble()
+        var nejlepsi: String? = null; var chyba = 1.0
+        val poradi = if (zacatek) vety.indices.toList() else vety.indices.reversed().toList()
+        var delka = 0
+        for ((pocet, i) in poradi.withIndex()) {
+            if (pocet == vety.size - 1) break
+            delka += vety[i].length
+            val e = kotlin.math.abs(delka / celkem - podil)
+            if (e < chyba) {
+                chyba = e
+                val vyber = poradi.take(pocet + 1).sorted().map { vety[it] }
+                nejlepsi = vyber.joinToString(" ")
+            }
+        }
+        return nejlepsi?.takeIf { chyba < 0.18 }
     }
 
     /**
