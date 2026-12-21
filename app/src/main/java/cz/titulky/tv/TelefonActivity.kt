@@ -27,6 +27,7 @@ class TelefonActivity : Activity() {
     private val nast by lazy { Nastaveni(this) }
     private fun t(klic: String) = Texty.t(nast.jazykNeboCs, klic)
     private val KOD_TABULKA = 4711
+    private val KOD_STRANKA = 4712
     /** [Fuki] klíč nastavení: pozadí titulků v % (0–100) */
     private val PREF_POZADI = "pozadiTitulku"
     private val prefs by lazy { getSharedPreferences("gamelingo", MODE_PRIVATE) }
@@ -1025,6 +1026,7 @@ class TelefonActivity : Activity() {
     @Deprecated("Activity API")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == KOD_STRANKA) { if (resultCode == StrankaActivity.VYBRAT_CESTINU) cestinyHer(); return }
         if (requestCode != KOD_TABULKA || resultCode != RESULT_OK) return
         val uri = data?.data ?: return
         // název souboru (kvůli koncovce .tsv / .tsv.gz)
@@ -1252,6 +1254,23 @@ class TelefonActivity : Activity() {
             setBackgroundColor(Metro.POZADI)
             addView(lista, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             addView(stavRadek, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            // [Fuki] kniha, deník, nápověda, menu: přečte se celá obrazovka a čeština se ukáže tady v telefonu
+            addView(LinearLayout(this@TelefonActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = Metro.pozadi(Metro.MODRA, Metro.MODRA_VYBER)
+                setPadding(dp(14), dp(10), dp(14), dp(10))
+                isClickable = true; isFocusable = true
+                addView(Metro.ikona(this@TelefonActivity, R.drawable.ik_text_fields, 24f, Color.WHITE))
+                addView(LinearLayout(this@TelefonActivity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(Metro.text(this@TelefonActivity, "Přeložit stránku", 15f, Color.WHITE, 600))
+                    addView(Metro.text(this@TelefonActivity, "Kniha, dopis, deník, nápověda nebo menu", 12f, Metro.TEXT_NA_MODRE).apply { setPadding(0, dp(3), 0, 0) })
+                }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = dp(12) })
+                setOnClickListener { @Suppress("DEPRECATION") startActivityForResult(Intent(this@TelefonActivity, StrankaActivity::class.java), KOD_STRANKA) }
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                leftMargin = dp(14); rightMargin = dp(14); bottomMargin = dp(10)
+            })
         }
         tip = TextView(this).apply {
             text = t("telefonTip")

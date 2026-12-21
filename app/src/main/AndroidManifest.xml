@@ -60,6 +60,11 @@
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
             android:exported="false"/>
 
+        <activity
+            android:name=".StrankaActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:exported="false"/>
+
         <service
             android:name=".OverlayService"
             android:exported="false"

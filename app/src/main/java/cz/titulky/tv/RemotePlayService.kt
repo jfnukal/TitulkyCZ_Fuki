@@ -1755,8 +1755,7 @@ class RemotePlayService : Service() {
             val text = blok.joinToString(" ") { it.first.trim() }.replace(Regex("\\s+"), " ").trim()
             val slov = text.split(" ").count { it.any(Char::isLetter) }
             // [Fuki] krátký úkol mise v rohu („Enter M's office“, „Meet Moneypenny“) – stačí 2 slova, když je to rozkaz
-            val ukol = slov in 2..4 && Ctecka.UKOL_GTA.containsMatchIn(text) && Ctecka.spatnychSlov(text) == 0
-            val tip = (slov >= 5 || ukol) && !Ctecka.jeNesmysl(text) && Ctecka.anglickeSlovo(text)
+            val tip = Ctecka.jeTip(text, slov) { Tabulka.maTabulkuHry() && Tabulka.najdi(it) != null }
             val box = if (tip) floatArrayOf(
                 o[0] + blok.minOf { it.second.left } / 2f / sirka,
                 o[1] + blok.minOf { it.second.top } / 2f / vyska,
@@ -1931,7 +1930,7 @@ class RemotePlayService : Service() {
 
     private fun zpracujText(radky: List<String>, otiskObrazu: String?) {
         // [z PlayCaption 0.22] víceřádkový text se neztrácí ani nebliká: změnu potvrzuje druhé čtení / otisk obrazu
-        val vstup = if (Ctecka.jeNesmysl(TextVRamecku.spoj(radky))) emptyList() else radky
+        val vstup = if (Ctecka.jeNesmyslDlouhy(TextVRamecku.spoj(radky))) emptyList() else radky
         val text = textVRamecku.zpracuj(vstup, Volby.zapnuto && Volby.rezimText, System.currentTimeMillis(), otiskObrazu) ?: return
         if (text.isEmpty()) {
             textPosledni = ""
@@ -1951,7 +1950,11 @@ class RemotePlayService : Service() {
                 prekladyVoleb[text] = cesky
                 if (textPosledni == text) Propojeni.Vysilac.nastavVolby(listOf(cesky), Volby.VYBRANA_TEXT)
             }
-        }, { e -> zapis("[text: chyba překladu $e]") })
+        }, { e ->
+            zapis("[text: chyba překladu $e]")
+            // bez překladu nenechat na projektoru viset předchozí dopis
+            ui.post { if (textPosledni == text) Propojeni.Vysilac.nastavVolby(emptyList(), -1) }
+        })
     }
 
     /**
@@ -2309,6 +2312,7 @@ class RemotePlayService : Service() {
 
     /** Snímek z Xboxu (vlákno dekodéru WebRTC): vyříznout oblast titulků a číst na vlákně služby. */
     private fun snimekXbox(f: org.webrtc.VideoFrame) {
+        chciStranku.getAndSet(null)?.let { chci -> runCatching { chci(celySnimek(f)) }.onFailure { e -> ui.post { zapis("[CHYBA stránka: ${e.message}]") } } }
         // žlutý rámeček (volby, menu) – vlastní čtečka, titulky nijak nebrzdí
         if (Volby.zapnuto) runCatching { ctiVolbyXbox(f) }.onFailure { e -> ui.post { zapis("[CHYBA volby Xbox: ${e.message}]") } }
         if (nast.napovedy) runCatching { ctiTipXbox(f) }
@@ -2322,6 +2326,17 @@ class RemotePlayService : Service() {
                 try { zpracuj(volna, w, h) { v } } catch (e: Throwable) { chybaObrazu(e) }
             }
         } catch (e: Throwable) { chybaObrazu(e) }
+    }
+
+    /** [Fuki] Jas celého snímku pro přeloženou stránku. Na vlákně dekodéru se jen zkopíruje, čte se jinde. */
+    private fun celySnimek(f: org.webrtc.VideoFrame): Snimek {
+        val i = f.buffer.toI420() ?: error("toI420")
+        try {
+            val jas = ByteArray(i.width * i.height)
+            val y = i.dataY.duplicate()
+            for (r in 0 until i.height) { y.position(r * i.strideY); y.get(jas, r * i.width, i.width) }
+            return Snimek(jas, i.width, i.height)
+        } finally { i.release() }
     }
 
     @Volatile private var pametZapsano = false
@@ -2652,6 +2667,10 @@ class RemotePlayService : Service() {
         @Volatile var hraNaXboxu = ""
         /** [Fuki] Zpráva o češtině hry z profilu AI (pro Úpravy v telefonu). */
         @Volatile var cestinaHry = ""
+        /** [Fuki] Celý obraz hry (jen jas, 0 až 255) pro přeloženou stránku. */
+        class Snimek(val jas: ByteArray, val sirka: Int, val vyska: Int)
+        /** Kdo čeká na příští snímek z konzole. Zavolá se na vlákně dekodéru, nejvýš jednou. */
+        val chciStranku = java.util.concurrent.atomic.AtomicReference<((Snimek) -> Unit)?>(null)
         const val ACTION_HRA = "cz.titulky.tv.REMOTE_HRA"
         /** [Fuki] Hráč změnil hru (tlačítko v aplikaci). */
         fun zmenaHry(c: android.content.Context) {

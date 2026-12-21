@@ -32,6 +32,9 @@ object Tabulka {
         val kratkeZacatek = HashMap<String, MutableList<String>>()
         val kratkeKonec = HashMap<String, MutableList<String>>()
         val trojice = Trojice()
+        /** [Fuki] Dopisy, deník a knihy nad [MAX_VETA] znaků. Jen pro přeloženou stránku, titulky v nich nehledají. */
+        val dlouhe = HashMap<String, String>()
+        val dlouheTrojice = Trojice()
     }
 
     private val indexy = CopyOnWriteArrayList<Index>()
@@ -53,6 +56,9 @@ object Tabulka {
     private const val KUS_KRATKY = 3
     /** Část věty (rozdělená replika) musí být aspoň takhle dlouhá, ať je jednoznačná. */
     private const val MIN_PRO_CAST = 20
+    /** [Fuki] Nejdelší věta pro titulky a nejdelší záznam pro přeloženou stránku (písmena a číslice). */
+    private const val MAX_VETA = 300
+    private const val MAX_STRANKA = 8_000
 
     /** [Fuki] Věta, ze které hra právě ukazuje kousky: další kousek se hledá nejdřív v ní. */
     private class Rozdelana(val en: String, val cs: String, val kdy: Long)
@@ -209,8 +215,12 @@ object Tabulka {
                 val i = r.indexOf('\t')
                 if (i <= 0 || i == r.length - 1) continue
                 val en = norm(r.substring(0, i))
-                // titulky jsou krátké – dlouhé texty (deník, popisy) by jen zabíraly paměť
-                if (en.length < 2 || en.length > 300) continue
+                if (en.length < 2) continue
+                // titulky jsou krátké – dlouhé texty (deník, knihy) mají vlastní index, ať hledání titulků nezdržují
+                if (en.length > MAX_VETA) {
+                    if (en.length <= MAX_STRANKA && en !in ix.dlouhe) { ix.dlouhe[en] = r.substring(i + 1).trim(); ix.dlouheTrojice.pridej(en) }
+                    continue
+                }
                 if (ix.presne.containsKey(en)) continue // první výskyt vyhrává
                 ix.presne[en] = r.substring(i + 1).trim()
                 if (en.length >= MIN_PRO_PODOBNE) {
@@ -305,6 +315,29 @@ object Tabulka {
         return if (nejmensi <= jisto || druhy - nejmensi >= 2) nejlepsi else null
     }
 
+    /**
+     * [Fuki] Odstavec knihy, dopisu nebo menu pro přeloženou stránku: jako [najdi], navíc i dlouhé záznamy. Stav rozdělené
+     * repliky ([najdiCast]) nemění, běžící titulky tedy neovlivní.
+     */
+    fun najdiNaStrance(anglicky: String): String? {
+        val n = norm(anglicky)
+        // kolem hranice může chyba čtení přehodit text na druhou stranu, proto se zkouší obojí
+        if (n.length <= MAX_VETA * 1.2f) najdi(anglicky)?.let { return it }
+        if (n.length < MAX_VETA * 0.8f || n.length > MAX_STRANKA) return null
+        val ixy = pouzivane()
+        for (ix in ixy) ix.dlouhe[n]?.let { return it }
+        val povoleno = n.length / 8
+        var nejlepsi: String? = null; var nejmensi = Int.MAX_VALUE; var druhy = Int.MAX_VALUE
+        for (ix in ixy) for (k in ix.dlouheTrojice.nejblizsi(n, povoleno).take(8)) {
+            val v = vzdalenost(n, k, povoleno); val cs = ix.dlouhe[k]
+            when {
+                v < nejmensi -> { if (cs != nejlepsi) druhy = nejmensi; nejmensi = v; nejlepsi = cs }
+                cs != nejlepsi && v < druhy -> druhy = v
+            }
+        }
+        // dva různě přeložené záznamy skoro stejně blízko → raději nic
+        return if (nejmensi <= povoleno && (druhy > povoleno || druhy - nejmensi >= maxOf(2, n.length / 50))) nejlepsi else null
+    }
 
     private val JMENO = Regex("^[A-Z][A-Za-z0-9 .'-]{1,24}:\\s*(.+)$")
 

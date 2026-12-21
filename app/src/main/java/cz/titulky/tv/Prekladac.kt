@@ -131,6 +131,13 @@ class Prekladac(context: android.content.Context? = null, cilovy: String = "cs")
         Tabulka.preloz(text.trim())?.let { zdroj = "tabulka"; hotovo(it); return }
         // [Fuki] „Jen čeština hry“: co v ní není, se nepřekládá (ani nápovědy, tipy a nabídky)
         if (Tabulka.jenTabulka && Tabulka.maTabulkuHry()) { chyba("není v češtině hry"); return }
+        prelozMimoTabulku(text, hotovo, chyba)
+    }
+
+    /** [Fuki] Jen paměť a překladače, bez češtiny hry (tu už volající prohledal). */
+    fun prelozMimoTabulku(text: String, hotovo: (String) -> Unit, chyba: (String) -> Unit) {
+        val vstup = upravSlang(text.trim())
+        if (vstup.isEmpty()) { hotovo(""); return }
         cache.get(vstup)?.let { zdroj = "paměť"; hotovo(it); return }
         // služba mezitím skončila (překladač zavřený) → nic nedělat, hlavně nespadnout
         if (zavreno) { chyba("překladač zavřený"); return }

@@ -12,6 +12,10 @@ import java.io.File
 class TabulkaTest {
     companion object {
         private lateinit var soubor: String
+        /** Dopis nad 300 písmen: titulky ho v tabulce nemají, přeložená stránka ano. */
+        private const val DOPIS = "My dear son, by the time you read this letter I will be far beyond the mountains. The old mill belongs to you now, " +
+            "and so does everything that lies hidden under its floor. Do not trust the miller, do not trust the priest, and above all do not trust " +
+            "the man who brings you this letter. Burn it when you have finished reading and never speak of it to anyone, not even to your sister."
 
         @BeforeClass @JvmStatic fun nacti() {
             val f = File.createTempFile("zkouska", ".tsv")
@@ -33,6 +37,8 @@ class TabulkaTest {
                 "Keep moving now.\tNezastavujte.",
                 "Stay together.\tDržte se u sebe.",
                 "THEIA has mapped the scenario in great detail, allowing us to recreate or reconfigure the mission parameters as we see fit.\tTHEIA zmapovala scénář do nejmenších detailů, což nám umožňuje znovu vytvořit nebo přenastavit parametry mise, jak uznáme za vhodné.",
+                "$DOPIS\tDopis od otce.",
+                "$DOPIS But then he crossed out every single word of it and burned the page in the fire.\tDopis s dovětkem.",
                 "We need to get out of here. Follow me and stay close.\tMusíme odsud zmizet. Pojďte za mnou a držte se blízko.",
             ).joinToString("\n"))
             Tabulka.nactiSoubor(f)
@@ -97,6 +103,19 @@ class TabulkaTest {
             assertFalse(Tabulka.jinaVeta("Sounds good.", "Sounds good")); assertFalse(Tabulka.jinaVeta("Sounds goad.", "Sounds good."))
             assertFalse(Tabulka.jinaVeta("Sounds good.", "Sounds goad.")); assertFalse(Tabulka.jinaVeta("", "Right."))
         } finally { Tabulka.volba = Tabulka.AUTO }
+    }
+
+    @Test fun dlouhyDopisJenProStranku() {
+        assertNull("titulky dlouhé záznamy nehledají", Tabulka.najdi(DOPIS))
+        assertEquals("Dopis od otce.", Tabulka.najdiNaStrance(DOPIS))
+        // Čtení z obrazu: pár zkomolených slov.
+        val spatne = DOPIS.replace("mountains", "mountalns").replace("belongs", "be1ongs").replace("priest", "pr1est").replace("Burn it", "Bum it").replace("floor", "f1oor")
+        assertEquals("Dopis od otce.", Tabulka.najdiNaStrance(spatne))
+        assertEquals("Dopis s dovětkem.", Tabulka.najdiNaStrance("$DOPIS But then he crossed out every single word of it and burned the page in the fire."))
+        assertNull("půlka dopisu", Tabulka.najdiNaStrance(DOPIS.take(DOPIS.length / 2)))
+        assertNull(Tabulka.najdiNaStrance("A completely different text about ships, storms and the price of salted fish. ".repeat(6)))
+        // Krátké texty jako u titulků.
+        assertEquals("Pokračovat", Tabulka.najdiNaStrance("Resume")); assertEquals("To zní správně.", Tabulka.najdiNaStrance("Sounds abot Tight"))
     }
 
     /** Mluví dva naráz a jedna replika v češtině hry není. */

@@ -4,6 +4,12 @@
 Od verze 0.10 se vyvíjí jen jedna aplikace (dřívější NextGen, větev `master`) – umí „Jen televize“ i „S telefonem“.
 Při každé nové verzi se zvýší číslo v `app/build.gradle.kts` (versionCode + versionName) a sem se dopíše, co je nového.
 
+## 0.20.1-fuki59
+- **Přeložit stránku.** Nové tlačítko v telefonu pro knihu, dopis, deník, nápovědu nebo menu. Přečte se celá obrazovka hry a čeština se ukáže v telefonu jako stránka k posouvání. Na projektoru se nic nemění a titulky běží dál. U dvoustrany jde vybrat Celá / Vlevo / Vpravo. Klepnutím na odstavec se ukáže originál.
+- **Dlouhé texty v češtině hry.** Záznamy nad 300 písmen se dřív z nahrané češtiny vůbec nenačetly. Přeložená stránka v nich teď hledá, i s chybami čtení. Co v češtině není, přeloží se online a označí. S „Jen čeština hry“ zůstane anglicky a nic se neposílá.
+- **Krátké úkoly v rohu** („Meet Moneypenny“) se ukážou, když je zná čeština hry. Dřív je zahodil filtr, protože v nich není žádné běžné anglické slovo.
+- **Dopis v rámečku** se nezahodí kvůli třem špatně přečteným slovům. Když se dopis nepodaří přeložit, nezůstane na projektoru viset ten předchozí.
+
 ## 0.20.1-fuki58
 - **Co přesně sedí s češtinou hry, se ukáže.** Krátké „No!“ a „Go!“ se dřív zahodily jako prázdné čtení a „Get down.“ jako úkol mise. Taková věta už ani nečeká na ostřejší snímek.
 - **Dvě skoro stejné věty za sebou** („Thanks, mate.“ a hned „Thanks, Kate.“) se poznají jako dvě, když jsou obě v češtině hry.

@@ -87,6 +87,18 @@ class Ctecka {
             .addOnFailureListener { chyba(it.message ?: "Neznámá chyba") }
     }
 
+    /** [Fuki] Celý obrázek pro přeloženou stránku: řádky s polohou, slité sloupce rozdělené podle mezer mezi slovy. */
+    internal fun prectiStranku(obraz: Bitmap, hotovo: (List<OcrKus>) -> Unit, chyba: (String) -> Unit) {
+        recognizer.process(InputImage.fromBitmap(obraz, 0))
+            .addOnSuccessListener { vysledek ->
+                hotovo(vysledek.textBlocks.flatMapIndexed { blok, b -> b.lines.flatMap { l ->
+                    val slova = l.elements.mapNotNull { e -> e.boundingBox?.let { OcrKus(e.text, it.left, it.top, it.right, it.bottom, blok) } }
+                    Stranka.rozdelRadek(slova)
+                } })
+            }
+            .addOnFailureListener { chyba(it.message ?: "Neznámá chyba") }
+    }
+
     /**
      * Výsledek čtení titulku: jednotlivé repliky (např. "Lucia: …", "Jason: …"),
      * kde přesně na obrázku byly a kolik měly řádků.
@@ -483,6 +495,18 @@ class Ctecka {
             val spatne = slova.count { spatneSlovo(it) }
             return spatne >= 3 || spatne * 3 >= slova.size
         }
+
+        /**
+         * [Fuki] Je text v rohu tip nebo krátký úkol mise? „Meet Moneypenny“ nemá žádné z běžných anglických slov,
+         * u úkolu proto stačí, že ho zná čeština hry ([veHre]).
+         */
+        fun jeTip(text: String, slov: Int, veHre: (String) -> Boolean): Boolean {
+            val ukol = slov in 2..4 && UKOL_GTA.containsMatchIn(text) && spatnychSlov(text) == 0
+            return (slov >= 5 || ukol) && !jeNesmysl(text) && (anglickeSlovo(text) || (ukol && veHre(text)))
+        }
+
+        /** [Fuki] Dopis nebo kniha: pár překlepů ve stovce slov nevadí, rozhoduje jen podíl zkomolených slov. */
+        fun jeNesmyslDlouhy(text: String): Boolean = slovaTextu(text).let { s -> s.isNotEmpty() && s.count { spatneSlovo(it) } * 3 >= s.size }
 
         /** Kolik slov v textu vypadá zkomoleně (0 = text je čistý). */
         fun spatnychSlov(text: String) = slovaTextu(text).count { spatneSlovo(it) }
