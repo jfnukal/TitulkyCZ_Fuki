@@ -7,6 +7,9 @@ Při každé nové verzi se zvýší číslo v `app/build.gradle.kts` (versionCo
 ## 0.20.1-fuki55
 - **Nahraná čeština se najde i přes chyby čtení.** Z obrazu 720p se písmena pletou často („Sounds abot Tight“ místo „Sounds about right“). Taková věta se dřív v tabulce nenašla a Google přeložil zkomoleninu („Zní to jako těsný“). Teď projde víc chyb, pokud je nález jednoznačný. Krátké věty (7 až 11 znaků) snesou jednu chybu, ještě kratší se hledají jen přesně.
 - **Lepší čtení opraví překlad.** Když se titulek napodruhé přečte líp a v tabulce je, strojový překlad se vymění za ten z tabulky.
+- **Věta po kouscích.** Hra dlouhou větu ukazuje ve dvou až třech titulcích. Dřív se v tabulce našel jen kousek, který byl celou větou; ostatní přeložil Google bez souvislostí. Teď se najde začátek, prostředek i konec a ukáže se odpovídající část českého překladu.
+- **Bez probliknutí nesmyslu.** U hry s nahranou češtinou se neukazuje rychlý náhled z telefonu („Tohle je Gonnd luk vaší mysli“). Co je v tabulce, přijde hned, zbytek počká necelou vteřinu na Google.
+- Krátká věta, kterou rozpoznávač jazyka netrefil („Figures.“), se přeloží, když je v tabulce.
 - První zkoušky v projektu: `TabulkaTest`, běží v Kontrole.
 
 ## 0.20.1-fuki54

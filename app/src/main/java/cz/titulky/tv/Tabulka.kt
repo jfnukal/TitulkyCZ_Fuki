@@ -52,6 +52,13 @@ object Tabulka {
     /** Část věty (rozdělená replika) musí být aspoň takhle dlouhá, ať je jednoznačná. */
     private const val MIN_PRO_CAST = 20
 
+    /** [Fuki] Věta, ze které hra právě ukazuje kousky: další kousek se hledá nejdřív v ní. */
+    private class Rozdelana(val en: String, val cs: String, val kdy: Long)
+    @Volatile private var rozdelana: Rozdelana? = null
+    private const val ROZDELANA_MS = 20_000L
+    /** Kousek uvnitř rozdělané věty smí být kratší než samostatně hledaný začátek nebo konec. */
+    private const val MIN_KOUSEK = 8
+
     fun norm(t: String): String {
         val sb = StringBuilder(t.length)
         for (c in t) if (c.isLetterOrDigit()) sb.append(c.lowercaseChar())
@@ -63,7 +70,7 @@ object Tabulka {
     /** [Fuki] Zahodit načtené a načíst znovu (po nahrání nové tabulky z telefonu). */
     fun znovuNacti(slozka: File?, zapis: (String) -> Unit = {}, hotovo: () -> Unit = {}) {
         if (nacitaSe) return
-        indexy.clear(); aktivni = null; pocet = 0; nacteno = false
+        indexy.clear(); aktivni = null; pocet = 0; nacteno = false; rozdelana = null
         nacti(slozka, zapis, hotovo)
     }
 
@@ -199,61 +206,85 @@ object Tabulka {
 
 
     /**
-     * Hra dlouhou repliku ukáže ve dvou titulcích („we need to“ → „get that fire lit quick.“).
-     * Když je přečtený text začátkem nebo koncem jedné věty z tabulky, vrátí celou českou větu.
+     * Hra dlouhou repliku ukáže po kouscích („THEIA has mapped the scenario in great detail,“ →
+     * „allowing us to recreate“ → „or reconfigure the mission parameters as we see fit.“).
+     * Když je přečtený text začátkem nebo koncem jedné věty z tabulky, vrátí tu část českého překladu,
+     * která mu odpovídá. Další kousky téže věty pak najde i uprostřed. [Fuki] Dřív se dělilo jen mezi celými
+     * větami, takže jedna dlouhá věta po kouscích šla celá do Googlu.
      * Když by to mohlo být víc různých vět, vrátí null (raději nic než špatně).
      */
     fun najdiCast(anglicky: String): String? {
         val ixy = pouzivane()
         if (ixy.isEmpty()) return null
         val n = norm(anglicky)
+        // 1) pokračování věty, ze které už kousek byl
+        rozdelana?.takeIf { System.currentTimeMillis() - it.kdy < ROZDELANA_MS }?.let { r -> vRozdelane(n, r)?.let { return it } }
         if (n.length < MIN_PRO_CAST) return null
+        // 2) začátek nebo konec jedné věty z tabulky
         val povoleno = maxOf(1, n.length / 12)
         val nalezene = HashSet<String>()
+        var veta: Rozdelana? = null
         for (ix in ixy) {
             ix.podleZacatku[n.substring(0, KUS)]?.let { seznam ->
                 for (k in seznam.take(400)) {
                     if (k.length < n.length + KUS) continue
                     if (vzdalenost(n, k.substring(0, n.length), povoleno) <= povoleno)
-                        ix.presne[k]?.let { cs -> castPrekladu(cs, n.length.toDouble() / k.length, zacatek = true)?.let { nalezene += it } }
+                        ix.presne[k]?.let { cs -> cast(cs, 0.0, n.length.toDouble() / k.length)?.let { nalezene += it; veta = Rozdelana(k, cs, 0) } }
                 }
             }
             ix.podleKonce[n.substring(n.length - KUS)]?.let { seznam ->
                 for (k in seznam.take(400)) {
                     if (k.length < n.length + KUS) continue
                     if (vzdalenost(n, k.substring(k.length - n.length), povoleno) <= povoleno)
-                        ix.presne[k]?.let { cs -> castPrekladu(cs, n.length.toDouble() / k.length, zacatek = false)?.let { nalezene += it } }
+                        ix.presne[k]?.let { cs -> cast(cs, 1.0 - n.length.toDouble() / k.length, 1.0)?.let { nalezene += it; veta = Rozdelana(k, cs, 0) } }
                 }
             }
             if (nalezene.size > 1) return null
         }
-        return nalezene.singleOrNull()
+        val nalez = nalezene.singleOrNull() ?: return null
+        veta?.let { rozdelana = Rozdelana(it.en, it.cs, System.currentTimeMillis()) }
+        return nalez
+    }
+
+    /** Kousek kdekoli uvnitř věty, ze které hra před chvílí ukázala jiný kousek. */
+    private fun vRozdelane(n: String, r: Rozdelana): String? {
+        if (n.length < MIN_KOUSEK || n.length > r.en.length - 3) return null
+        val povoleno = maxOf(1, n.length / 8)
+        var kde = -1
+        var nejmensi = povoleno + 1
+        for (s in 0..r.en.length - n.length) {
+            val v = vzdalenost(n, r.en.substring(s, s + n.length), povoleno)
+            if (v < nejmensi) { nejmensi = v; kde = s }
+        }
+        if (kde < 0) return null
+        val cs = cast(r.cs, kde.toDouble() / r.en.length, (kde + n.length).toDouble() / r.en.length) ?: return null
+        rozdelana = Rozdelana(r.en, r.cs, System.currentTimeMillis())
+        return cs
     }
 
     /**
-     * [Fuki] Z překladu dlouhé repliky vzít jen tu část, která je teď na obrazovce
-     * (hra ukazuje repliku po kouscích – nesmí se hned ukázat celé 3 řádky dopředu).
-     * Český text se dělí na věty; vezme se tolik vět ze začátku / konce, kolik odpovídá délce anglické části.
-     * Když to nejde rozumně trefit, vrátí null (přeloží to AI / Google).
+     * [Fuki] Část českého překladu, která odpovídá úseku anglické věty ([od] a [doKam] jsou díly 0 až 1).
+     * Řeže se nejraději za koncem věty, pak za čárkou, jinak mezi slovy co nejblíž. Stejný díl dá vždy stejný řez,
+     * takže kousky jdoucí po sobě na sebe navazují a dohromady dají celý překlad.
      */
-    private fun castPrekladu(cs: String, podil: Double, zacatek: Boolean): String? {
-        val vety = Regex("(?<=[.!?…])\\s+").split(cs.trim()).filter { it.isNotBlank() }
-        if (vety.size < 2) return null
-        val celkem = vety.sumOf { it.length }.toDouble()
-        var nejlepsi: String? = null; var chyba = 1.0
-        val poradi = if (zacatek) vety.indices.toList() else vety.indices.reversed().toList()
-        var delka = 0
-        for ((pocet, i) in poradi.withIndex()) {
-            if (pocet == vety.size - 1) break
-            delka += vety[i].length
-            val e = kotlin.math.abs(delka / celkem - podil)
-            if (e < chyba) {
-                chyba = e
-                val vyber = poradi.take(pocet + 1).sorted().map { vety[it] }
-                nejlepsi = vyber.joinToString(" ")
+    internal fun cast(cs: String, od: Double, doKam: Double): String? {
+        val t = cs.trim()
+        fun rez(x: Double): Int {
+            if (x <= 0.04) return 0
+            if (x >= 0.96) return t.length
+            var nej = -1
+            var cena = Double.MAX_VALUE
+            for (i in 1 until t.length) {
+                if (t[i] != ' ') continue
+                val sleva = when (t[i - 1]) { '.', '!', '?', '…' -> 0.18; ',', ';', ':', '–', '—' -> 0.10; else -> 0.0 }
+                val c = kotlin.math.abs(i.toDouble() / t.length - x) - sleva
+                if (c < cena) { cena = c; nej = i }
             }
+            return if (nej >= 0) nej else if (x < 0.5) 0 else t.length
         }
-        return nejlepsi?.takeIf { chyba < 0.18 }
+        val a = rez(od)
+        val b = rez(doKam)
+        return if (b <= a) null else t.substring(a, b).trim().takeIf { it.isNotEmpty() }
     }
 
     /**

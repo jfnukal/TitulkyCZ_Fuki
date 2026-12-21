@@ -1215,7 +1215,9 @@ class RemotePlayService : Service() {
         // (nejdřív horší překlad z telefonu, za 50 ms jiný od Googlu)
         val zacatekNahledu = System.currentTimeMillis()
         // [Fuki] když běží AI, rychlý náhled se neukazuje (jinak by titulek skákal 3× za sebou)
-        if (RYCHLY_NAHLED && !uspora && !aiBezi) prelozVse(repliky, rychle = true) { cesky ->
+        // [Fuki] hra má nahranou češtinu → rychlý náhled z telefonu se neukazuje. Co je v tabulce, přijde hned;
+        // zbytek počká necelou vteřinu na Google, místo aby napřed probliknul nesmysl („Tohle je Gonnd luk vaší mysli“).
+        if (RYCHLY_NAHLED && !uspora && !aiBezi && (vseZTabulky || !Tabulka.maTabulkuHry())) prelozVse(repliky, rychle = true) { cesky ->
             val zbyva = 150 - (System.currentTimeMillis() - zacatekNahledu)
             if (zbyva <= 0) ukazJestli(cesky, dobry = false)
             else ui.postDelayed({ ukazJestli(cesky, dobry = false) }, zbyva)
