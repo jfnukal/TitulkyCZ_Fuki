@@ -308,6 +308,34 @@ object Tabulka {
 
     private val JMENO = Regex("^[A-Z][A-Za-z0-9 .'-]{1,24}:\\s*(.+)$")
 
+    /** Přesný nález bez hledání s chybou: písmena a číslice sedí úplně. */
+    private fun presne(replika: String): String? {
+        val n = norm(JMENO.find(replika)?.groupValues?.get(1) ?: replika)
+        return if (n.length < 2) null else pouzivane().firstNotNullOfOrNull { it.presne[n] }
+    }
+
+    /**
+     * [Fuki] Věta, která přesně sedí s češtinou vybrané hry a končí jako věta. Ta je titulek, ať je jakkoli krátká
+     * („No!“) nebo vypadá jako úkol mise („Get down.“). Bez koncového znaménka ne: v lokalizaci jsou i nabídky a tlačítka.
+     */
+    fun znamaVeta(text: String): Boolean = text.trimEnd().trimEnd('"', '\'', '”', '’').lastOrNull() in KONCE_VETY &&
+        maTabulkuHry() && presne(text) != null
+
+    /**
+     * [Fuki] Je [nove] jiná věta než [stare], i když se liší jen písmenem („Thanks, mate.“ → „Thanks, Kate.“)?
+     * Ano, jen když nová přesně sedí s češtinou hry a stará se překládá jinak. Zkomolené čtení téže věty tím neprojde.
+     */
+    fun jinaVeta(stare: String, nove: String): Boolean {
+        if (!maTabulkuHry()) return false
+        val a = stare.lines(); val b = nove.lines()
+        return a.size == b.size && b.indices.any { i ->
+            val novy = presne(b[i]) ?: return@any false
+            val stary = najdi(JMENO.find(a[i])?.groupValues?.get(1) ?: a[i])
+            stary != null && stary != novy
+        }
+    }
+    private val KONCE_VETY = setOf('.', '!', '?', '…')
+
     /** [Fuki] Které z replik na obrazovce (bez jména mluvčího) v češtině hry jsou. Mluví-li dva naráz, nemusí to být obě. */
     fun nalezene(repliky: List<String>): List<Int> = repliky.indices.filter { i ->
         preloz(JMENO.find(repliky[i])?.groupValues?.get(1) ?: repliky[i]) != null

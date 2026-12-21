@@ -4,6 +4,11 @@
 Od verze 0.10 se vyvíjí jen jedna aplikace (dřívější NextGen, větev `master`) – umí „Jen televize“ i „S telefonem“.
 Při každé nové verzi se zvýší číslo v `app/build.gradle.kts` (versionCode + versionName) a sem se dopíše, co je nového.
 
+## 0.20.1-fuki58
+- **Co přesně sedí s češtinou hry, se ukáže.** Krátké „No!“ a „Go!“ se dřív zahodily jako prázdné čtení a „Get down.“ jako úkol mise. Taková věta už ani nečeká na ostřejší snímek.
+- **Dvě skoro stejné věty za sebou** („Thanks, mate.“ a hned „Thanks, Kate.“) se poznají jako dvě, když jsou obě v češtině hry.
+- **Projektor nevrací starou větu**, když se zpráva z telefonu opozdí. Telefon už navíc neposílá druhou kopii titulku, který mezitím nahradil jiný.
+
 ## 0.20.1-fuki57
 - **Méně vynechaných vět u hry s nahranou češtinou.** Věta s chybou čtení na začátku i na konci se dřív nenašla, i když jinak souhlasila. Teď se hledá podle trojic písmen kdekoli ve větě. Kdy se nález uzná, se nemění: nejednoznačná věta se dál raději neukáže.
 - **Jen čeština hry, když mluví dva naráz.** Když se najde jen jedna replika, ukáže se aspoň ta. Dřív zmizely obě.

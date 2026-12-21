@@ -27,6 +27,9 @@ class TabulkaTest {
                 "Thanks, mate.\tDíky, kamaráde.",
                 "Thanks, Kate.\tDíky, Kate.",
                 "Right.\tJasně.",
+                "No!\tNe!",
+                "Get down.\tK zemi.",
+                "Resume\tPokračovat",
                 "Keep moving now.\tNezastavujte.",
                 "Stay together.\tDržte se u sebe.",
                 "THEIA has mapped the scenario in great detail, allowing us to recreate or reconfigure the mission parameters as we see fit.\tTHEIA zmapovala scénář do nejmenších detailů, což nám umožňuje znovu vytvořit nebo přenastavit parametry mise, jak uznáme za vhodné.",
@@ -66,6 +69,34 @@ class TabulkaTest {
         // Nejednoznačné zůstává nenalezené, i když se teď najde víc kandidátů.
         assertNull(Tabulka.najdi("Ve should leave before they come bIock."))
         assertNull(Tabulka.najdi("Completely different sentence here"))
+    }
+
+    /** Věta přesně z češtiny vybrané hry je titulek, i když je krátká nebo zní jako rozkaz. */
+    @Test fun znamaVetaJeTitulek() {
+        try {
+            assertFalse("hra není vybraná", Tabulka.znamaVeta("No!"))
+            Tabulka.volba = soubor
+            for (v in listOf("No!", "Get down.", "Get down!", "Bond: No!", "Sounds good.\"")) assertTrue(v, Tabulka.znamaVeta(v))
+            assertFalse("tlačítko nabídky", Tabulka.znamaVeta("Resume"))
+            assertFalse("bez znaménka to může být úkol", Tabulka.znamaVeta("Get down"))
+            assertFalse("čtení s chybou není přesné", Tabulka.znamaVeta("Get dovn."))
+            assertFalse(Tabulka.znamaVeta("Go to the garage.")); assertFalse(Tabulka.znamaVeta("")); assertFalse(Tabulka.znamaVeta("!"))
+            Tabulka.volba = Tabulka.VYPNUTO
+            assertFalse("čeština je vypnutá", Tabulka.znamaVeta("No!"))
+        } finally { Tabulka.volba = Tabulka.AUTO }
+    }
+
+    @Test fun skoroStejnaVetaJeJina() {
+        try {
+            assertFalse("hra není vybraná", Tabulka.jinaVeta("Thanks, mate.", "Thanks, Kate."))
+            Tabulka.volba = soubor
+            assertTrue(Tabulka.jinaVeta("Thanks, mate.", "Thanks, Kate."))
+            assertTrue(Tabulka.jinaVeta("Bond: Thanks, mate.", "Bond: Thanks, Kate."))
+            assertTrue("druhá z dvou replik", Tabulka.jinaVeta("Right.\nThanks, mate.", "Right.\nThanks, Kate."))
+            // Táž věta čtená znovu, lépe nebo hůř.
+            assertFalse(Tabulka.jinaVeta("Sounds good.", "Sounds good")); assertFalse(Tabulka.jinaVeta("Sounds goad.", "Sounds good."))
+            assertFalse(Tabulka.jinaVeta("Sounds good.", "Sounds goad.")); assertFalse(Tabulka.jinaVeta("", "Right."))
+        } finally { Tabulka.volba = Tabulka.AUTO }
     }
 
     /** Mluví dva naráz a jedna replika v češtině hry není. */

@@ -850,7 +850,9 @@ class RemotePlayService : Service() {
                 }
                 // nic se nenašlo – zapsat, ať je v záznamu vidět, že se četlo (a jak světlá byla scéna)
                 // [Fuki] krátká celá slova („Hey“, „But“, „No“) jsou titulek, ne prázdné čtení
-                val prazdny = text.length < 4 && !(text.length >= 2 && text.all { it.isLetter() } && Ctecka.anglickeSlovo(text))
+                // [Fuki] všechny repliky přesně sedí s češtinou hry → je to titulek a je přečtený správně, na nic se nečeká
+                val znamy = titulek.repliky.isNotEmpty() && titulek.repliky.all(Tabulka::znamaVeta)
+                val prazdny = text.length < 4 && !znamy && !(text.length >= 2 && text.all { it.isLetter() } && Ctecka.anglickeSlovo(text))
                 posledniPrazdne = prazdny && surovy.napoveda == null
                 if (prazdny && surovy.napoveda == null)
                     zapis("  [nic nepřečteno: jas $jas, ${casCteni} ms" +
@@ -861,7 +863,7 @@ class RemotePlayService : Service() {
                         prectenoPosledne = ""
                         schovejCesky() // titulek zmizel → schovat i český (až si ho stihneš přečíst)
                     }
-                } else if ((!vypadaJakoVeta(text) && !(titulek.box != null && jeNaMisteDialogu(titulek.box))) || jeStaticky(text)) {
+                } else if ((!znamy && !vypadaJakoVeta(text) && !(titulek.box != null && jeNaMisteDialogu(titulek.box))) || jeStaticky(text)) {
                     // nápověda k ovládání, menu, název úkolu… – nepřekládat
                     zapis("  → přeskočeno (" + (if (jeStaticky(text)) "visí dlouho" else "nevypadá jako věta") + ")")
                     // mezi dvěma titulky bylo něco jiného ("Jenny…") → další titulek už není pokračování
@@ -874,7 +876,7 @@ class RemotePlayService : Service() {
                 } else {
                     prazdnychZaSebou = 0
                     val ted = System.currentTimeMillis()
-                    if (podobne(text, prectenoPosledne)) {
+                    if (podobne(text, prectenoPosledne) && !Tabulka.jinaVeta(prectenoPosledne, text)) {
                         predchoziVidenKdy = ted // titulek pořád visí
                         // titulek se přečetl ještě při vynořování bez konce ("…they get her") a teď je celý
                         // ("…they get here...") → přeložit znovu, ať se nepřekládá useknutá věta
@@ -904,7 +906,7 @@ class RemotePlayService : Service() {
                         // nový titulek, ale některé slovo vypadá zkomoleně ("vQur primery … wenpon")
                         // → ještě nepřekládat, přečíst další snímek (bývá ostřejší). Nejvýš 2× – pak se
                         // přeloží to, co máme (překladač si s jedním zkomoleným slovem většinou poradí).
-                        if (Ctecka.spatnychSlov(text) > 0 && nejistychZaSebou < 2) {
+                        if (!znamy && Ctecka.spatnychSlov(text) > 0 && nejistychZaSebou < 2) {
                             nejistychZaSebou++
                             zapis("  [nejisté čtení – zkusím ostřejší snímek]")
                             posledniOtisk = null
@@ -915,7 +917,7 @@ class RemotePlayService : Service() {
                         // "Let Davey rest…") → začíná malým písmenem, ale nemůže to být pokračování věty
                         // → chvilku počkat a přečíst znovu (nejvýš ~0,4 s)
                         val pokracovaniMozne = predchoziAnglicky != null && ted - predchoziVidenKdy < 2500
-                        if (text.trimStart().firstOrNull()?.isLowerCase() == true && !pokracovaniMozne && useknutychZaSebou < 4) {
+                        if (!znamy && text.trimStart().firstOrNull()?.isLowerCase() == true && !pokracovaniMozne && useknutychZaSebou < 4) {
                             useknutychZaSebou++
                             if (useknutychZaSebou == 1) zapis("  [začátek titulku se teprve vynořuje – čtu znovu]")
                             posledniOtisk = null

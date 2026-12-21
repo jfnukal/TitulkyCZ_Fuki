@@ -132,7 +132,7 @@ class Ctecka {
                         OcrKus(l.text.trim(), it.left, it.top, it.right, it.bottom, blok)
                     } }
                 }
-                var hotoveRadky = VyberTitulku.radky(kusy, obraz.width, ::doplnJmeno)
+                var hotoveRadky = VyberTitulku.radky(kusy, obraz.width, Tabulka::znamaVeta, ::doplnJmeno)
                 val seskupenych = hotoveRadky.size
                 fun pocty(vybranych: Int) = "OCR řádky (surové/seskupené/po filtrech/vybrané): ${kusy.size}/$seskupenych/${hotoveRadky.size}/$vybranych"
 
@@ -141,6 +141,8 @@ class Ctecka {
                 fun konci(t: String) = t.trimEnd().lastOrNull() in setOf('.', '!', '?', '"', '…', '\'')
                 val napovedaRadek = hotoveRadky.lastOrNull()?.takeIf { r ->
                     if (NAPOVEDA.containsMatchIn(r.text)) return@takeIf true
+                    // [Fuki] celá věta přesně z češtiny hry je dialog, i když zní jako rozkaz („Get down.“)
+                    if (Tabulka.znamaVeta(r.text)) return@takeIf false
                     // [Fuki] kus věty („A crewwoman in training accidentally stumbling upon“) není nápověda:
                     // začíná členem / zájmenem nebo končí předložkou / spojkou → pokračuje dál, je to dialog
                     val slovaR = r.text.trim().lowercase().split(Regex("\\s+"))
@@ -230,7 +232,7 @@ class Ctecka {
                 val bezJmen = repliky.joinToString(" ") { JMENO_CELE.find(it)?.groupValues?.get(1) ?: it }
                 // špatně přečtený text (rozmazaný obraz, slabá Wi-Fi): "H lhvehite tvgr it sr hol vp…"
                 // → nepřekládat a neukazovat, jinak by na televizi byl nesmysl
-                if (jeNesmysl(bezJmen)) {
+                if (jeNesmysl(bezJmen) && !Tabulka.znamaVeta(bezJmen)) {
                     nesmysl = true
                     diagnostika = "${pocty(vybrane.size)} | [rozmazané – čtu znovu: " + repliky.joinToString(" / ") + "]"
                     hotovo(Titulek.NIC); return@addOnSuccessListener

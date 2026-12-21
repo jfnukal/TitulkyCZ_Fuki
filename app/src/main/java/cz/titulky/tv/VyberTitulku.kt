@@ -19,7 +19,8 @@ internal object VyberTitulku {
 
     fun pocetSlov(text: String) = text.split(Regex("\\s+")).count { it.count(Char::isLetter) >= 2 }
 
-    fun radky(kusy: List<OcrKus>, sirka: Int, upravJmeno: (String) -> String): List<OcrRadek> {
+    /** [znama] = věta je přesně v češtině hry: projde i kratší než tři písmena („No!“). */
+    fun radky(kusy: List<OcrKus>, sirka: Int, znama: (String) -> Boolean = { false }, upravJmeno: (String) -> String): List<OcrRadek> {
         val radky = mutableListOf<MutableList<OcrKus>>()
         for (k in kusy.filter { it.text.count(Char::isLetter) >= 2 }.sortedBy { it.top }) {
             val posledni = radky.lastOrNull()
@@ -39,7 +40,7 @@ internal object VyberTitulku {
         return skupiny.map { r ->
             OcrRadek(upravJmeno(r.joinToString(" ") { it.text }),
                 r.minOf { it.left }, r.minOf { it.top }, r.maxOf { it.right }, r.maxOf { it.bottom }, r)
-        }.filter { it.text.count(Char::isLetter) >= 3 }
+        }.filter { it.text.count(Char::isLetter) >= 3 || znama(it.text) }
             .filter { (it.left + it.right) / 2f / sirka in 0.3f..0.7f }
             .filterNot { jeMenu(it.text) }
     }
