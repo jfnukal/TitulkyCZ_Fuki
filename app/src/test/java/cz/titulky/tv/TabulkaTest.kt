@@ -27,6 +27,8 @@ class TabulkaTest {
                 "Thanks, mate.\tDíky, kamaráde.",
                 "Thanks, Kate.\tDíky, Kate.",
                 "Right.\tJasně.",
+                "Keep moving now.\tNezastavujte.",
+                "Stay together.\tDržte se u sebe.",
                 "THEIA has mapped the scenario in great detail, allowing us to recreate or reconfigure the mission parameters as we see fit.\tTHEIA zmapovala scénář do nejmenších detailů, což nám umožňuje znovu vytvořit nebo přenastavit parametry mise, jak uznáme za vhodné.",
                 "We need to get out of here. Follow me and stay close.\tMusíme odsud zmizet. Pojďte za mnou a držte se blízko.",
             ).joinToString("\n"))
@@ -57,6 +59,10 @@ class TabulkaTest {
     @Test fun chybaNaObouKoncich() {
         assertEquals("Neviděl jste někde Q?", Tabulka.najdi("Haye you seen Q aroumd?"))
         assertEquals("Musíme odsud zmizet. Pojďte za mnou a držte se blízko.", Tabulka.najdi("Ve need to get out of here. Follow me and stay clo5e."))
+        // Příklady od Codexu (#4): u 13 písmen se začátek a konec překrývají, takže stačila chyba uprostřed,
+        // a věta zkrácená z 12 na 11 písmen se hledala v jiném seznamu.
+        assertEquals("Nezastavujte.", Tabulka.najdi("Keep movlng now."))
+        assertEquals("Držte se u sebe.", Tabulka.najdi("Stay togethe."))
         // Nejednoznačné zůstává nenalezené, i když se teď najde víc kandidátů.
         assertNull(Tabulka.najdi("Ve should leave before they come bIock."))
         assertNull(Tabulka.najdi("Completely different sentence here"))
