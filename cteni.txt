@@ -1,0 +1,69 @@
+== kniha
+- The Chronicle of the North
+- The journey took us far beyond the northern hills, where none of the villagers dared to go. We carried bread for nine days and water for four.
+- On the third night the fires went out by themselves. Nobody spoke of it in the morning, but I saw how the older men kept looking back.
+- When we came back, the gate was shut and nobody answered our calls until the next morning. The captain wrote only one line about it in his log.
+- I am leaving this book under the chapel floor. Whoever finds it should know that the lake is not empty.
+== kniha
+- The Chronicle of the North
+- The journey took us far beyond the northern hills, where none of the villagers dared to go. We carried bread for nine days and water for four.
+- On the third night the fires went out by themselves. Nobody spoke of it in the morning, but I saw how the older men kept looking back.
+- When we came back, the gate was shut and nobody answered our calls until the next morning. The captain wrote only one line about it in his log.
+- I am leaving this book under the chapel floor. Whoever finds it should know that the lake is not empty.
+== kniha-drobna
+- The Chronicle of the North
+- The journey took us far beyond the northern hills, where none of the villagers dared to go. We carried bread for nine days and water for four.
+- On the third night the fires went out by themselves. Nobody spoke of it in the morning, but I saw how the older men kept looking back.
+- When we came back, the gate was shut and nobody answered our calls until the next morning. The captain wrote only one line about it in his log.
+- I am leaving this book under the chapel floor. Whoever finds it should know that the lake is not empty.
+== denik
+- JOURNAL
+- Lost Letters
+- Meet Moneypenny
+- Old Debts
+- The Lake
+- A Quiet Night
+- Lost Letters
+- Your father hid three letters in the old mill. Search the cellar, the loft and the room behind the wheel. Do not let the miller see you.
+- Find the first letter
+- Find the second letter
+- Return to Anna
+== denik
+- JOURNAL
+- Lost Letters
+- Meet Moneypenny
+- Old Debts
+- The Lake
+- A Quiet Night
+- Lost Letters
+- Your father hid three letters in the old mill. Search the cellar, the loft and the room behind the wheel. Do not let the miller see you.
+- Find the first letter
+- Find the second letter
+- Return to Anna
+== menu
+- Continue
+- Load Game
+- Subtitles
+- On
+- Difficulty
+- Normal
+- Camera
+- Inverted
+- Back
+== menu
+- Continue
+- Load Game
+- Subtitles
+- On
+- Difficulty
+- Normal
+- Camera
+- Inverted
+- Back
+23:12:41 [autostart: android.intent.action.BOOT_COMPLETED – nespouštím: telefon (spouští se jen ručně)]
+23:13:09 [stránka Celá: čtení 11979 ms, celkem 11985 ms, dílů 5, z češtiny hry 0, online 5, nejistých 0]
+23:13:21 [stránka Celá: čtení 4827 ms, celkem 4840 ms, dílů 4, z češtiny hry 2, online 2, nejistých 0]
+23:13:35 [stránka Celá: čtení 4160 ms, celkem 4163 ms, dílů 11, z češtiny hry 3, online 8, nejistých 0]
+23:13:48 [stránka Celá: čtení 3922 ms, celkem 3925 ms, dílů 11, z češtiny hry 0, online 11, nejistých 0]
+23:14:01 [stránka Celá: čtení 3337 ms, celkem 3342 ms, dílů 9, z češtiny hry 4, nenalezeno 5, nejistých 0]
+23:14:14 [stránka Celá: čtení 2924 ms, celkem 2925 ms, dílů 9, z češtiny hry 0, online 9, nejistých 0]

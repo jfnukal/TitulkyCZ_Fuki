@@ -1,0 +1,60 @@
+I/native  ( 3070): I0000 00:00:1797894796.495489    5954 tflite_model_pooled_runner.cc:625] Loading mlkit-google-ocr-models/gocr/layout/line_clustering_custom_ops/model.tflite
+D/MLKit RemoteConfigRestC( 3070): Got remote config.
+I/DynamiteModule( 3070): Considering local module com.google.mlkit.dynamite.text.latin:10000 and remote module com.google.mlkit.dynamite.text.latin:0
+I/DynamiteModule( 3070): Selected local version of com.google.mlkit.dynamite.text.latin
+I/native  ( 3070): I0000 00:00:1797894805.457235    3661 tflite_model_pooled_runner.cc:625] Loading mlkit-google-ocr-models/gocr/gocr_models/line_recognition_legacy_mobile/Latn_ctc/optical/conv_model.fb
+I/native  ( 3070): I0000 00:00:1797894805.457596    3661 tflite_model_pooled_runner.cc:636] Loading mlkit-google-ocr-models/gocr/gocr_models/line_recognition_legacy_mobile/Latn_ctc/optical/lstm_model.fb
+I/native  ( 3070): I0000 00:00:1797894805.465390    5991 tflite_model_pooled_runner.cc:625] Loading mlkit-google-ocr-models/gocr/layout/line_splitting_custom_ops/model.tflite
+I/native  ( 3070): I0000 00:00:1797894805.465748    5991 tflite_model_pooled_runner.cc:625] Loading mlkit-google-ocr-models/gocr/layout/line_clustering_custom_ops/model.tflite
+I/DynamiteModule( 3070): Considering local module com.google.mlkit.dynamite.text.latin:10000 and remote module com.google.mlkit.dynamite.text.latin:0
+I/DynamiteModule( 3070): Selected local version of com.google.mlkit.dynamite.text.latin
+I/native  ( 3070): I0000 00:00:1797894811.217245    3661 tflite_model_pooled_runner.cc:625] Loading mlkit-google-ocr-models/gocr/gocr_models/line_recognition_legacy_mobile/Latn_ctc/optical/conv_model.fb
+I/native  ( 3070): I0000 00:00:1797894811.217557    3661 tflite_model_pooled_runner.cc:636] Loading mlkit-google-ocr-models/gocr/gocr_models/line_recognition_legacy_mobile/Latn_ctc/optical/lstm_model.fb
+I/native  ( 3070): I0000 00:00:1797894811.229295    6031 tflite_model_pooled_runner.cc:625] Loading mlkit-google-ocr-models/gocr/layout/line_splitting_custom_ops/model.tflite
+I/native  ( 3070): I0000 00:00:1797894811.229633    6031 tflite_model_pooled_runner.cc:625] Loading mlkit-google-ocr-models/gocr/layout/line_clustering_custom_ops/model.tflite
+D/MLKit RemoteConfigRestC( 3070): Got remote config.
+I/DynamiteModule( 3070): Considering local module com.google.mlkit.dynamite.text.latin:10000 and remote module com.google.mlkit.dynamite.text.latin:0
+I/DynamiteModule( 3070): Selected local version of com.google.mlkit.dynamite.text.latin
+I/native  ( 3070): I0000 00:00:1797894820.329751    3661 tflite_model_pooled_runner.cc:625] Loading mlkit-google-ocr-models/gocr/gocr_models/line_recognition_legacy_mobile/Latn_ctc/optical/conv_model.fb
+I/native  ( 3070): I0000 00:00:1797894820.330240    3661 tflite_model_pooled_runner.cc:636] Loading mlkit-google-ocr-models/gocr/gocr_models/line_recognition_legacy_mobile/Latn_ctc/optical/lstm_model.fb
+I/native  ( 3070): I0000 00:00:1797894820.334889    6229 tflite_model_pooled_runner.cc:625] Loading mlkit-google-ocr-models/gocr/layout/line_splitting_custom_ops/model.tflite
+I/native  ( 3070): I0000 00:00:1797894820.336613    6229 tflite_model_pooled_runner.cc:625] Loading mlkit-google-ocr-models/gocr/layout/line_clustering_custom_ops/model.tflite
+I/DynamiteModule( 3070): Considering local module com.google.mlkit.dynamite.text.latin:10000 and remote module com.google.mlkit.dynamite.text.latin:0
+I/DynamiteModule( 3070): Selected local version of com.google.mlkit.dynamite.text.latin
+I/native  ( 3070): I0000 00:00:1797894824.919817    3661 tflite_model_pooled_runner.cc:625] Loading mlkit-google-ocr-models/gocr/gocr_models/line_recognition_legacy_mobile/Latn_ctc/optical/conv_model.fb
+I/native  ( 3070): I0000 00:00:1797894824.923338    3661 tflite_model_pooled_runner.cc:636] Loading mlkit-google-ocr-models/gocr/gocr_models/line_recognition_legacy_mobile/Latn_ctc/optical/lstm_model.fb
+I/native  ( 3070): I0000 00:00:1797894824.936588    6268 tflite_model_pooled_runner.cc:625] Loading mlkit-google-ocr-models/gocr/layout/line_splitting_custom_ops/model.tflite
+I/native  ( 3070): I0000 00:00:1797894824.936922    6268 tflite_model_pooled_runner.cc:625] Loading mlkit-google-ocr-models/gocr/layout/line_clustering_custom_ops/model.tflite
+D/MLKit RemoteConfigRestC( 3070): Got remote config.
+I/DynamiteModule( 3070): Considering local module com.google.mlkit.dynamite.text.latin:10000 and remote module com.google.mlkit.dynamite.text.latin:0
+I/DynamiteModule( 3070): Selected local version of com.google.mlkit.dynamite.text.latin
+I/native  ( 3070): I0000 00:00:1797894833.935684    3661 tflite_model_pooled_runner.cc:625] Loading mlkit-google-ocr-models/gocr/gocr_models/line_recognition_legacy_mobile/Latn_ctc/optical/conv_model.fb
+I/native  ( 3070): I0000 00:00:1797894833.935983    3661 tflite_model_pooled_runner.cc:636] Loading mlkit-google-ocr-models/gocr/gocr_models/line_recognition_legacy_mobile/Latn_ctc/optical/lstm_model.fb
+I/native  ( 3070): I0000 00:00:1797894833.939151    6305 tflite_model_pooled_runner.cc:625] Loading mlkit-google-ocr-models/gocr/layout/line_splitting_custom_ops/model.tflite
+I/native  ( 3070): I0000 00:00:1797894833.939469    6305 tflite_model_pooled_runner.cc:625] Loading mlkit-google-ocr-models/gocr/layout/line_clustering_custom_ops/model.tflite
+I/DynamiteModule( 3070): Considering local module com.google.mlkit.dynamite.text.latin:10000 and remote module com.google.mlkit.dynamite.text.latin:0
+I/DynamiteModule( 3070): Selected local version of com.google.mlkit.dynamite.text.latin
+I/native  ( 3070): I0000 00:00:1797894838.564553    3661 tflite_model_pooled_runner.cc:625] Loading mlkit-google-ocr-models/gocr/gocr_models/line_recognition_legacy_mobile/Latn_ctc/optical/conv_model.fb
+I/native  ( 3070): I0000 00:00:1797894838.564856    3661 tflite_model_pooled_runner.cc:636] Loading mlkit-google-ocr-models/gocr/gocr_models/line_recognition_legacy_mobile/Latn_ctc/optical/lstm_model.fb
+I/native  ( 3070): I0000 00:00:1797894838.569320    6342 tflite_model_pooled_runner.cc:625] Loading mlkit-google-ocr-models/gocr/layout/line_splitting_custom_ops/model.tflite
+I/native  ( 3070): I0000 00:00:1797894838.569656    6342 tflite_model_pooled_runner.cc:625] Loading mlkit-google-ocr-models/gocr/layout/line_clustering_custom_ops/model.tflite
+I/DynamiteModule( 3070): Considering local module com.google.mlkit.dynamite.text.latin:10000 and remote module com.google.mlkit.dynamite.text.latin:0
+I/DynamiteModule( 3070): Selected local version of com.google.mlkit.dynamite.text.latin
+I/native  ( 3070): I0000 00:00:1797894847.581219    3661 tflite_model_pooled_runner.cc:625] Loading mlkit-google-ocr-models/gocr/gocr_models/line_recognition_legacy_mobile/Latn_ctc/optical/conv_model.fb
+I/native  ( 3070): I0000 00:00:1797894847.581552    3661 tflite_model_pooled_runner.cc:636] Loading mlkit-google-ocr-models/gocr/gocr_models/line_recognition_legacy_mobile/Latn_ctc/optical/lstm_model.fb
+I/native  ( 3070): I0000 00:00:1797894847.584545    6376 tflite_model_pooled_runner.cc:625] Loading mlkit-google-ocr-models/gocr/layout/line_splitting_custom_ops/model.tflite
+I/native  ( 3070): I0000 00:00:1797894847.584865    6376 tflite_model_pooled_runner.cc:625] Loading mlkit-google-ocr-models/gocr/layout/line_clustering_custom_ops/model.tflite
+I/DynamiteModule( 3070): Considering local module com.google.mlkit.dynamite.text.latin:10000 and remote module com.google.mlkit.dynamite.text.latin:0
+I/DynamiteModule( 3070): Selected local version of com.google.mlkit.dynamite.text.latin
+I/native  ( 3070): I0000 00:00:1797894851.698412    3661 tflite_model_pooled_runner.cc:625] Loading mlkit-google-ocr-models/gocr/gocr_models/line_recognition_legacy_mobile/Latn_ctc/optical/conv_model.fb
+I/native  ( 3070): I0000 00:00:1797894851.698978    3661 tflite_model_pooled_runner.cc:636] Loading mlkit-google-ocr-models/gocr/gocr_models/line_recognition_legacy_mobile/Latn_ctc/optical/lstm_model.fb
+I/native  ( 3070): I0000 00:00:1797894851.701337    6412 tflite_model_pooled_runner.cc:625] Loading mlkit-google-ocr-models/gocr/layout/line_splitting_custom_ops/model.tflite
+I/native  ( 3070): I0000 00:00:1797894851.702018    6412 tflite_model_pooled_runner.cc:625] Loading mlkit-google-ocr-models/gocr/layout/line_clustering_custom_ops/model.tflite
+D/MLKit RemoteConfigRestC( 3070): Got remote config.
+I/DynamiteModule( 3070): Considering local module com.google.mlkit.dynamite.text.latin:10000 and remote module com.google.mlkit.dynamite.text.latin:0
+I/DynamiteModule( 3070): Selected local version of com.google.mlkit.dynamite.text.latin
+I/native  ( 3070): I0000 00:00:1797894860.758138    3661 tflite_model_pooled_runner.cc:625] Loading mlkit-google-ocr-models/gocr/gocr_models/line_recognition_legacy_mobile/Latn_ctc/optical/conv_model.fb
+I/native  ( 3070): I0000 00:00:1797894860.758506    3661 tflite_model_pooled_runner.cc:636] Loading mlkit-google-ocr-models/gocr/gocr_models/line_recognition_legacy_mobile/Latn_ctc/optical/lstm_model.fb
+I/native  ( 3070): I0000 00:00:1797894860.762714    6445 tflite_model_pooled_runner.cc:625] Loading mlkit-google-ocr-models/gocr/layout/line_splitting_custom_ops/model.tflite
+I/native  ( 3070): I0000 00:00:1797894860.763203    6445 tflite_model_pooled_runner.cc:625] Loading mlkit-google-ocr-models/gocr/layout/line_clustering_custom_ops/model.tflite
+I/AndroidRuntime( 2986): VM exiting with result code 0.
