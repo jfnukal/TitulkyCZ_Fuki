@@ -15,7 +15,8 @@ class TabulkaTest {
         /** Dopis nad 300 písmen: titulky ho v tabulce nemají, přeložená stránka ano. */
         private const val DOPIS = "My dear son, by the time you read this letter I will be far beyond the mountains. The old mill belongs to you now, " +
             "and so does everything that lies hidden under its floor. Do not trust the miller, do not trust the priest, and above all do not trust " +
-            "the man who brings you this letter. Burn it when you have finished reading and never speak of it to anyone, not even to your sister."
+            "the man who brings you this letter. Burn it when you have finished reading and never speak of it to anyone, not even to your sister. " +
+            "I have made many mistakes in my life, but leaving you this house is not one of them."
 
         @BeforeClass @JvmStatic fun nacti() {
             val f = File.createTempFile("zkouska", ".tsv")
