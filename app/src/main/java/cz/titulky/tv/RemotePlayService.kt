@@ -98,6 +98,7 @@ class RemotePlayService : Service() {
     private val nast by lazy { Nastaveni(this) }
     private val prekladac by lazy {
         // [Fuki] tabulky hotových překladů (Android/data/<balíček>/files/tabulky/*.tsv)
+        Tabulka.nactiVolby(this)
         Tabulka.nacti(getExternalFilesDir("tabulky"), zapis = { t -> ui.post { zapis(t) } })
         Prekladac(this, nast.jazykNeboCs)
     }
@@ -1189,6 +1190,13 @@ class RemotePlayService : Service() {
         // (když jsou všechny repliky v tabulce hotových překladů, AI není potřeba – lidský překlad je lepší)
         val vseZTabulky = vTabulce(repliky)
         posledniVTabulce = vseZTabulky
+        // [Fuki] „Jen čeština hry“: co v ní není, se nepřekládá vůbec (žádný Google, AI ani náhled z telefonu).
+        // Titulek se čte dál; jakmile se přečte líp a v češtině hry se najde, ukáže se.
+        if (Tabulka.jenTabulka && Tabulka.maTabulkuHry() && !vseZTabulky) {
+            zapis("  → není v češtině hry – nepřekládám (Jen čeština hry)")
+            schovejCesky()
+            return
+        }
         val zacatekAi = System.currentTimeMillis()
         // [Fuki] úsporný režim: krátké repliky („Yeah.“, „Come on!“) přeloží Google, AI jen delší věty
         val delsi = repliky.sumOf { r -> r.substringAfter(": ", r).trim().split(Regex("\\s+")).size } >= 6

@@ -65,6 +65,7 @@ class TelefonActivity : Activity() {
         Propojeni.Vysilac.pozadi = prefs.getInt(PREF_POZADI, 100) / 100f
         posliStyl()
         // [Fuki] tabulky překladů načíst hned (ať je v Úpravách vidět jejich stav)
+        Tabulka.nactiVolby(this)
         Tabulka.nacti(getExternalFilesDir("tabulky"), hotovo = { ui.post { if (::upravy.isInitialized) obnovUpravy() } })
         Pady.hlidej(this)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -444,8 +445,8 @@ class TelefonActivity : Activity() {
             val hra = RemotePlayService.hraNaXboxu
             hraText?.text = hra.ifEmpty { "Zatím nevím" }
             cestinaText?.text = when {
+                Tabulka.popis(hra) != null -> Tabulka.popis(hra)
                 hra.isEmpty() -> "Xbox hru zatím nehlásí – AI ji pozná podle titulků."
-                Tabulka.maTabulku(hra) -> "Čeština nahraná (tabulka) – AI se nepoužívá, šetří kredit. Co v tabulce chybí, přeloží Google."
                 else -> AiPrekladac.cestinaUlozena(this@TelefonActivity, hra)
                     ?: if (AiPrekladac.klic(this@TelefonActivity).isEmpty()) "Češtinu zjistí AI – nastav klíč v sekci Překlad."
                     else { zjistiCestinu(hra); "Zjišťuji, jestli má hra češtinu…" }
@@ -794,8 +795,13 @@ class TelefonActivity : Activity() {
         radekAi.addView(infoDl("AI překlad", when { aiKlic.isEmpty() -> "Bez klíče – nastavit"; aiZap -> "Zapnuto"; else -> "Vypnuto" },
             if (aiZap) Metro.ZLUTA else Metro.TEXT_NA_MODRE) { nastaveniAi() },
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
-        radekAi.addView(infoDl("Tabulky", if (Tabulka.pocet > 0) "%,d vět".format(Tabulka.pocet).replace(',', ' ') + " · nahrát další" else "Nahrát tabulku",
-            if (Tabulka.pocet > 0) Metro.ZLUTA else Metro.TEXT_NA_MODRE) { vyberTabulku() },
+        val cestin = Tabulka.seznam().size
+        radekAi.addView(infoDl("Čeština her", when {
+            cestin == 0 -> "Nahrát češtinu"
+            Tabulka.volba == Tabulka.VYPNUTO -> "$cestin z ${Tabulka.NEJVYS} · vypnutá"
+            Tabulka.volba == Tabulka.AUTO -> "$cestin z ${Tabulka.NEJVYS} · podle hry"
+            else -> Tabulka.jmeno(Tabulka.volba)
+        }, if (cestin > 0 && Tabulka.volba != Tabulka.VYPNUTO) Metro.ZLUTA else Metro.TEXT_NA_MODRE) { if (cestin == 0) vyberTabulku() else cestinyHer() },
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply { leftMargin = dp(4) })
         pridej(radekAi)
         if (aiZap) {
@@ -936,6 +942,76 @@ class TelefonActivity : Activity() {
     /** [Fuki] Hra, pro kterou se právě nahrává stažená komunitní čeština (null = obyčejná tabulka). */
     private var prevodHra: String? = null
 
+    /** [Fuki] Češtiny her: až pět nahraných, vlastní názvy a výběr – podle hry, ručně, nebo žádná. */
+    private fun cestinyHer() {
+        val seznam = Tabulka.seznam()
+        val volba = Tabulka.volba
+        fun znak(ano: Boolean) = if (ano) "◉  " else "○  "
+        val radky = ArrayList<String>()
+        val akce = ArrayList<() -> Unit>()
+        radky += znak(volba == Tabulka.AUTO) + "Vybírat podle hry (samo)"
+        akce += { Tabulka.nastavVolbu(this, Tabulka.AUTO); poZmeneCestiny() }
+        for (c in seznam) {
+            radky += znak(volba == c.soubor) + c.jmeno + " · " + "%,d".format(c.vet).replace(',', ' ') + " vět" +
+                if (volba == Tabulka.AUTO && c.pouzita) " · teď se používá" else ""
+            akce += { cestinaHry(c) }
+        }
+        radky += znak(volba == Tabulka.VYPNUTO) + "Nepoužívat – překládá AI a Google"
+        akce += { Tabulka.nastavVolbu(this, Tabulka.VYPNUTO); poZmeneCestiny() }
+        radky += (if (Tabulka.jenTabulka) "☑  " else "☐  ") + "Jen čeština hry – bez Googlu a AI"
+        akce += { Tabulka.nastavJenTabulku(this, !Tabulka.jenTabulka); poZmeneCestiny() }
+        if (seznam.size < Tabulka.NEJVYS) { radky += "＋  Nahrát další češtinu"; akce += { vyberTabulku() } }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Čeština her (${seznam.size} z ${Tabulka.NEJVYS})")
+            .setItems(radky.toTypedArray()) { _, k -> akce[k]() }
+            .setNegativeButton("Zavřít", null)
+            .show()
+    }
+
+    /** Jedna čeština: používat, přejmenovat, smazat. */
+    private fun cestinaHry(c: Tabulka.Info) {
+        android.app.AlertDialog.Builder(this)
+            .setTitle(c.jmeno)
+            .setItems(arrayOf("Používat tuhle", "Přejmenovat", "Smazat")) { _, k ->
+                when (k) {
+                    0 -> { Tabulka.nastavVolbu(this, c.soubor); poZmeneCestiny() }
+                    1 -> {
+                        val pole = android.widget.EditText(this).apply { setText(c.jmeno); setSingleLine(true); setSelection(text.length) }
+                        android.app.AlertDialog.Builder(this)
+                            .setTitle("Název češtiny")
+                            .setMessage("Podle názvu aplikace pozná, ke které hře čeština patří. Nejlíp tak, jak se hra jmenuje na Xboxu.")
+                            .setView(FrameLayout(this).apply { setPadding(dp(20), dp(8), dp(20), 0); addView(pole) })
+                            .setPositiveButton("Uložit") { _, _ -> Tabulka.prejmenuj(this, c.soubor, pole.text.toString()); poZmeneCestiny() }
+                            .setNegativeButton("Zrušit") { _, _ -> cestinyHer() }
+                            .show()
+                    }
+                    else -> android.app.AlertDialog.Builder(this)
+                        .setTitle("Smazat češtinu „${c.jmeno}“?")
+                        .setMessage("Soubor se smaže z telefonu. Nahrát ji můžeš kdykoli znovu.")
+                        .setPositiveButton("Smazat") { _, _ -> Tabulka.smaz(this, c.soubor) { ui.post { poZmeneCestiny() } } }
+                        .setNegativeButton("Zrušit") { _, _ -> cestinyHer() }
+                        .show()
+                }
+            }
+            .setNegativeButton("Zpět") { _, _ -> cestinyHer() }
+            .show()
+    }
+
+    private fun poZmeneCestiny() {
+        if (::upravy.isInitialized) obnovUpravy()
+        if (!isFinishing) cestinyHer()
+    }
+
+    /** Šestá čeština se nenahraje: nejdřív je potřeba jednu smazat. */
+    private fun plnoCestin(): Boolean {
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Už máš ${Tabulka.NEJVYS} češtin")
+            .setMessage("Víc se jich do telefonu nenahraje. Jednu nejdřív smaž: Úpravy → Čeština her → vyber ji → Smazat.")
+            .setPositiveButton("Rozumím", null)
+            .show()
+        return true
+    }
+
     /** [Fuki] Výběr tabulky překladů (systémový výběr souboru – Stažené soubory, Disk…). */
     private fun vyberTabulku() {
         val i = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
@@ -964,8 +1040,9 @@ class TelefonActivity : Activity() {
             return
         }
         prevodHra = null
-        android.widget.Toast.makeText(this, t("tabulkaNahravam"), android.widget.Toast.LENGTH_SHORT).show()
         val slozka = getExternalFilesDir("tabulky") ?: java.io.File(filesDir, "tabulky")
+        if (Tabulka.plno(slozka, jmeno.replace(Regex("[^A-Za-z0-9._-]"), "_")) && plnoCestin()) return
+        android.widget.Toast.makeText(this, t("tabulkaNahravam"), android.widget.Toast.LENGTH_SHORT).show()
         Thread {
             val chyba = runCatching {
                 slozka.mkdirs()
@@ -989,6 +1066,7 @@ class TelefonActivity : Activity() {
 
     /** [Fuki] Převod stažené češtiny na tabulku překladů (na pozadí). Neznámý formát → okno „pošli Claudovi“. */
     private fun prevedCestinu(uri: android.net.Uri, jmeno: String, hra: String) {
+        if (Tabulka.seznam().size >= Tabulka.NEJVYS && !Tabulka.maTabulku(hra) && plnoCestin()) return
         android.widget.Toast.makeText(this, "Převádím češtinu…", android.widget.Toast.LENGTH_SHORT).show()
         val slozka = getExternalFilesDir("tabulky") ?: java.io.File(filesDir, "tabulky")
         Thread {

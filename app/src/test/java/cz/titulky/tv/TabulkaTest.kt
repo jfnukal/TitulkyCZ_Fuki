@@ -1,7 +1,9 @@
 package cz.titulky.tv
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.BeforeClass
 import org.junit.Test
 import java.io.File
@@ -9,8 +11,11 @@ import java.io.File
 /** [Fuki] Hledání v tabulce hotových překladů, hlavně s chybami čtení z obrazu. */
 class TabulkaTest {
     companion object {
+        private lateinit var soubor: String
+
         @BeforeClass @JvmStatic fun nacti() {
             val f = File.createTempFile("zkouska", ".tsv")
+            soubor = f.name
             f.writeText(listOf(
                 "#hra: Zkouška",
                 "Have you seen Q around?\tNeviděl jste někde Q?",
@@ -83,5 +88,45 @@ class TabulkaTest {
         assertEquals("První část věty,", Tabulka.cast(cs, 0.0, 0.4))
         assertEquals("druhá část věty a konec.", Tabulka.cast(cs, 0.4, 1.0))
         assertNull("prázdný úsek", Tabulka.cast(cs, 0.4, 0.4))
+    }
+
+    /** Výběr češtiny: podle hry, ručně, nebo žádná. */
+    @Test fun vyberCestiny() {
+        try {
+            // hra zatím není poznaná: v češtině se hledá, ale za „češtinu hry“ se nepovažuje
+            assertEquals("Jasně.", Tabulka.preloz("Right."))
+            assertEquals(listOf("Zkouška"), Tabulka.seznam().map { it.jmeno })
+            assertFalse(Tabulka.seznam().single().pouzita); assertFalse(Tabulka.maTabulkuHry())
+            // hra poznána podle hlavičky souboru
+            assertEquals(soubor, Tabulka.nastavHru("Zkouška – Deluxe Edition"))
+            assertTrue(Tabulka.maTabulkuHry()); assertTrue(Tabulka.seznam().single().pouzita)
+            assertTrue(Tabulka.popis("Zkouška")!!.contains("přeloží Google"))
+            // jiná hra: žádná shoda, hledá se dál ve všech (jako dřív)
+            assertNull(Tabulka.nastavHru("Úplně jiná hra"))
+            assertFalse(Tabulka.maTabulkuHry()); assertEquals("Jasně.", Tabulka.preloz("Right.")); assertNull(Tabulka.popis("Úplně jiná hra"))
+            // ručně vybraná platí i bez poznané hry
+            Tabulka.volba = soubor
+            assertTrue(Tabulka.maTabulkuHry()); assertTrue(Tabulka.seznam().single().pouzita)
+            assertTrue(Tabulka.popis("")!!.contains("vybraná ručně"))
+            Tabulka.jenTabulka = true
+            assertTrue(Tabulka.popis("")!!.contains("se nepřekládá"))
+            // vypnutá: nic se z ní nebere, překlad zůstane na AI a Googlu
+            Tabulka.volba = Tabulka.VYPNUTO
+            assertNull(Tabulka.preloz("Right.")); assertFalse(Tabulka.maTabulkuHry())
+            assertNull(Tabulka.popis("Zkouška")); assertFalse(Tabulka.seznam().single().pouzita)
+        } finally { Tabulka.volba = Tabulka.AUTO; Tabulka.jenTabulka = false; Tabulka.vsechny() }
+    }
+
+    /** Nejvýš pět češtin. Stejnojmenná se nahradí, šestá se nenahraje. */
+    @Test fun nejvysPetCestin() {
+        val d = File.createTempFile("tabulky", "").let { it.delete(); it.mkdirs(); it }
+        try {
+            for (n in 1..4) File(d, "hra$n.tsv").writeText("a\tb")
+            File(d, "poznamky.txt").writeText("nepočítá se")
+            assertFalse(Tabulka.plno(d, "hra5.tsv.gz"))
+            File(d, "hra5.tsv.gz").writeText("")
+            assertTrue(Tabulka.plno(d, "hra6.tsv")); assertFalse("náhrada stejnojmenné", Tabulka.plno(d, "hra3.tsv"))
+            assertFalse(Tabulka.plno(null, "hra.tsv"))
+        } finally { d.deleteRecursively() }
     }
 }

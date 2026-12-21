@@ -61,8 +61,12 @@ object Nabidky {
             Toast.makeText(a, "Vyber soubor .tsv nebo .tsv.gz (např. rdr2_cs.tsv.gz)", Toast.LENGTH_LONG).show()
             return
         }
-        Toast.makeText(a, "Nahrávám tabulku…", Toast.LENGTH_SHORT).show()
         val slozka = a.getExternalFilesDir("tabulky") ?: java.io.File(a.filesDir, "tabulky")
+        if (Tabulka.plno(slozka, jmeno.replace(Regex("[^A-Za-z0-9._-]"), "_"))) {
+            Toast.makeText(a, "Už je nahráno ${Tabulka.NEJVYS} češtin. Jednu nejdřív smaž.", Toast.LENGTH_LONG).show()
+            return
+        }
+        Toast.makeText(a, "Nahrávám tabulku…", Toast.LENGTH_SHORT).show()
         val ui = android.os.Handler(android.os.Looper.getMainLooper())
         Thread {
             val chyba = runCatching {

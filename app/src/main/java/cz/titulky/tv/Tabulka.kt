@@ -1,5 +1,6 @@
 package cz.titulky.tv
 
+import android.content.Context
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.zip.GZIPInputStream
@@ -65,7 +66,98 @@ object Tabulka {
         return sb.toString()
     }
 
-    private fun pouzivane(): List<Index> = aktivni ?: indexy
+    private fun pouzivane(): List<Index> = when (volba) {
+        AUTO -> aktivni ?: indexy
+        VYPNUTO -> emptyList()
+        // ručně vybraná; kdyby mezitím zmizela, chová se to jako „podle hry“
+        else -> indexy.filter { it.soubor == volba }.ifEmpty { aktivni ?: indexy }
+    }
+
+    // ---------------------------------------------------------------- [Fuki] víc češtin a jejich výběr
+
+    /** Nejvýš tolik češtin her může být nahraných najednou. */
+    const val NEJVYS = 5
+    /** [volba]: češtinu vybírá aplikace podle hry, kterou hlásí Xbox nebo pozná AI. */
+    const val AUTO = ""
+    /** [volba]: žádná čeština se nepoužívá, překládá AI a Google. */
+    const val VYPNUTO = "-"
+
+    /** Co si člověk vybral: [AUTO], [VYPNUTO], nebo název souboru jedné češtiny. */
+    @Volatile var volba: String = AUTO
+        internal set
+    /** Ukazovat jen to, co je v češtině hry. Google, AI ani překladač v zařízení se nevolají. */
+    @Volatile var jenTabulka = false
+        internal set
+    /** Vlastní názvy češtin (soubor → název). */
+    @Volatile private var jmena: Map<String, String> = emptyMap()
+    /** Naposledy poznaná hra: po (znovu)načtení tabulek se podle ní vybere znovu. */
+    @Volatile private var posledniHra: String? = null
+
+    /** Jedna nahraná čeština, pro seznam v aplikaci. [pouzita] = právě se z ní překládá. */
+    class Info(val soubor: String, val jmeno: String, val vet: Int, val pouzita: Boolean)
+
+    private fun pamet(c: Context) = c.getSharedPreferences("tabulky", Context.MODE_PRIVATE)
+    private fun slozka(c: Context) = c.getExternalFilesDir("tabulky") ?: File(c.filesDir, "tabulky")
+
+    /** Načte uložený výběr a názvy. Volat při startu, před [nacti]. */
+    fun nactiVolby(c: Context) {
+        val p = pamet(c)
+        volba = p.getString("volba", AUTO) ?: AUTO
+        jenTabulka = p.getBoolean("jenTabulka", false)
+        jmena = p.all.filter { it.key.startsWith("jmeno.") && it.value is String }.map { it.key.removePrefix("jmeno.") to it.value as String }.toMap()
+    }
+
+    fun nastavVolbu(c: Context, v: String) { volba = v; pamet(c).edit().putString("volba", v).apply() }
+
+    fun nastavJenTabulku(c: Context, ano: Boolean) { jenTabulka = ano; pamet(c).edit().putBoolean("jenTabulka", ano).apply() }
+
+    fun prejmenuj(c: Context, soubor: String, jmeno: String) {
+        val j = jmeno.trim().take(40)
+        jmena = if (j.isEmpty()) jmena - soubor else jmena + (soubor to j)
+        pamet(c).edit().apply { if (j.isEmpty()) remove("jmeno.$soubor") else putString("jmeno.$soubor", j) }.apply()
+    }
+
+    /** Smaže češtinu z zařízení. Když byla vybraná ručně, výběr se vrátí na „podle hry“. */
+    fun smaz(c: Context, soubor: String, hotovo: () -> Unit = {}) {
+        runCatching { File(slozka(c), soubor).delete() }
+        prejmenuj(c, soubor, "")
+        if (volba == soubor) nastavVolbu(c, AUTO)
+        znovuNacti(slozka(c), hotovo = hotovo)
+    }
+
+    /** Název češtiny: vlastní, jinak z hlavičky souboru, jinak název souboru. */
+    fun jmeno(soubor: String): String = jmena[soubor]?.takeIf { it.isNotBlank() } ?: indexy.firstOrNull { it.soubor == soubor }?.hra ?: soubor
+
+    fun seznam(): List<Info> {
+        val ted = when (volba) { AUTO -> aktivni.orEmpty(); VYPNUTO -> emptyList(); else -> indexy.filter { it.soubor == volba } }
+        return indexy.map { Info(it.soubor, jmeno(it.soubor), it.presne.size, it in ted) }
+    }
+
+    /** Už je nahráno [NEJVYS] češtin a tahle by byla další (ne náhrada stejnojmenné). */
+    fun plno(slozka: File?, soubor: String): Boolean {
+        val je = slozka?.listFiles { f -> f.name.endsWith(".tsv") || f.name.endsWith(".tsv.gz") }?.map { it.name }.orEmpty()
+        return je.size >= NEJVYS && soubor !in je
+    }
+
+    /** Věta pro kartu „Hraje se“: ze které češtiny se překládá. Null = z žádné. */
+    fun popis(hra: String): String? {
+        val zbytek = if (jenTabulka) "Co v ní chybí, se nepřekládá." else "Co v ní chybí, přeloží Google."
+        return when {
+            volba == VYPNUTO -> null
+            volba != AUTO && indexy.any { it.soubor == volba } -> "Čeština „${jmeno(volba)}“ (vybraná ručně) – AI se nepoužívá. $zbytek"
+            else -> shoda(hra).firstOrNull()?.let { "Čeština „${jmeno(it.soubor)}“ – AI se nepoužívá, šetří kredit. $zbytek" }
+        }
+    }
+
+    /** Češtiny, které patří ke hře s tímhle názvem (podle hlavičky souboru, aliasů i vlastního názvu). */
+    private fun shoda(nazev: String): List<Index> {
+        val n = norm(nazev)
+        if (n.length < 3) return emptyList()
+        return indexy.filter { ix ->
+            (listOf(ix.hra) + ix.aliasy + listOfNotNull(jmena[ix.soubor])).map { norm(it) }.any { a -> a.length >= 3 && (n.contains(a) || a.contains(n)) }
+        }
+    }
+
 
     /** [Fuki] Zahodit načtené a načíst znovu (po nahrání nové tabulky z telefonu). */
     fun znovuNacti(slozka: File?, zapis: (String) -> Unit = {}, hotovo: () -> Unit = {}) {
@@ -90,6 +182,8 @@ object Tabulka {
                     zapis("[tabulky: " + indexy.joinToString { "${it.soubor} (${it.hra}, ${it.presne.size} vět)" } +
                         " – za ${System.currentTimeMillis() - zacatek} ms]")
                 nacteno = true
+                // [Fuki] hra se mohla poznat dřív, než se tabulky načetly (nebo se načítaly znovu)
+                posledniHra?.let { aktivni = shoda(it).ifEmpty { null } }
             } finally {
                 nacitaSe = false
                 runCatching { hotovo() }
@@ -137,27 +231,29 @@ object Tabulka {
      * nebo null (pro tuhle hru tabulka není → tabulky se nepoužijí vůbec).
      */
     fun nastavHru(nazev: String): String? {
+        posledniHra = nazev
         if (indexy.isEmpty()) return null
-        val n = norm(nazev)
-        val shoda = indexy.filter { ix ->
-            (listOf(ix.hra) + ix.aliasy).map { norm(it) }.any { a -> a.length >= 3 && (n.contains(a) || a.contains(n)) }
-        }
+        val nalezene = shoda(nazev)
         // [Fuki] žádná shoda (AI nebo Xbox pozná hru jinak, než se jmenuje tabulka) → nechat všechny tabulky
-        aktivni = shoda.ifEmpty { null }
-        return shoda.firstOrNull()?.soubor
+        aktivni = nalezene.ifEmpty { null }
+        return nalezene.firstOrNull()?.soubor
     }
 
-    /** [Fuki] Pro hranou hru je nahraná tabulka (komunitní čeština) → AI netřeba, šetří se kredit. */
-    fun maTabulkuHry(): Boolean = aktivni != null
+    /**
+     * [Fuki] Překládá se z češtiny hry → AI netřeba, šetří se kredit. Platí pro ručně vybranou češtinu
+     * i pro tu, kterou aplikace vybrala podle hry. S volbou „nepoužívat“ nikdy.
+     */
+    fun maTabulkuHry(): Boolean = when (volba) {
+        VYPNUTO -> false
+        AUTO -> aktivni != null
+        else -> indexy.any { it.soubor == volba } || aktivni != null
+    }
 
     /** [Fuki] Má hra s tímhle názvem nahranou tabulku? (pro kartu Hraje se v telefonu) */
-    fun maTabulku(nazev: String): Boolean {
-        val n = norm(nazev)
-        return indexy.any { ix -> (listOf(ix.hra) + ix.aliasy).map { norm(it) }.any { a -> a.length >= 3 && (n.contains(a) || a.contains(n)) } }
-    }
+    fun maTabulku(nazev: String): Boolean = shoda(nazev).isNotEmpty()
 
     /** [Fuki] Změna hry: zase používat všechny tabulky, dokud se nepozná nová hra. */
-    fun vsechny() { aktivni = null }
+    fun vsechny() { aktivni = null; posledniHra = null }
 
     /** [Fuki] Názvy her načtených tabulek. */
     fun hry(): List<String> = indexy.map { it.hra }

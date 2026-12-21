@@ -5,6 +5,9 @@ Od verze 0.10 se vyvíjí jen jedna aplikace (dřívější NextGen, větev `mas
 Při každé nové verzi se zvýší číslo v `app/build.gradle.kts` (versionCode + versionName) a sem se dopíše, co je nového.
 
 ## 0.20.1-fuki55
+- **Až pět češtin v telefonu.** Úpravy → Čeština her: seznam nahraných češtin, každou jde pojmenovat a smazat. Aplikace si vybere sama podle hry, kterou hlásí Xbox, nebo jednu označíš ručně, nebo češtinu vypneš a necháš to na AI.
+- **Jen čeština hry.** Přepínač tamtéž: ukazuje se jen to, co je v češtině hry. Google, AI ani překladač v telefonu se nevolají. Věta přečtená špatně se ukáže, až se přečte líp.
+- Když se hra pozná dřív, než se češtiny načtou (nebo se načítají znovu), vybere se čeština hned po načtení.
 - **Nahraná čeština se najde i přes chyby čtení.** Z obrazu 720p se písmena pletou často („Sounds abot Tight“ místo „Sounds about right“). Taková věta se dřív v tabulce nenašla a Google přeložil zkomoleninu („Zní to jako těsný“). Teď projde víc chyb, pokud je nález jednoznačný. Krátké věty (7 až 11 znaků) snesou jednu chybu, ještě kratší se hledají jen přesně.
 - **Lepší čtení opraví překlad.** Když se titulek napodruhé přečte líp a v tabulce je, strojový překlad se vymění za ten z tabulky.
 - **Věta po kouscích.** Hra dlouhou větu ukazuje ve dvou až třech titulcích. Dřív se v tabulce našel jen kousek, který byl celou větou; ostatní přeložil Google bez souvislostí. Teď se najde začátek, prostředek i konec a ukáže se odpovídající část českého překladu.
