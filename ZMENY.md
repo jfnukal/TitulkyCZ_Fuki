@@ -4,6 +4,10 @@
 Od verze 0.10 se vyvíjí jen jedna aplikace (dřívější NextGen, větev `master`) – umí „Jen televize“ i „S telefonem“.
 Při každé nové verzi se zvýší číslo v `app/build.gradle.kts` (versionCode + versionName) a sem se dopíše, co je nového.
 
+## 0.20.1-fuki57
+- **Méně vynechaných vět u hry s nahranou češtinou.** Věta s chybou čtení na začátku i na konci se dřív nenašla, i když jinak souhlasila. Teď se hledá podle trojic písmen kdekoli ve větě. Kdy se nález uzná, se nemění: nejednoznačná věta se dál raději neukáže.
+- **Jen čeština hry, když mluví dva naráz.** Když se najde jen jedna replika, ukáže se aspoň ta. Dřív zmizely obě.
+
 ## 0.20.1-fuki56
 - **Aktualizace na Androidu 6 a 7 (projektor).** Stahování nové verze končilo chybou „Trust anchor for certification path not found“: starý Android nezná novější kořenové certifikáty, kterými se prokazuje GitHub. Aplikace si je teď nese s sebou a přidá je k systémovým. Kontrola certifikátu zůstává zapnutá. Na Androidu 8 a novějším se nic nemění.
 - Pozor: verze fuki53 až fuki55 se na Androidu 6 samy neaktualizují (chyba je v nich). Verzi fuki56 je tam potřeba jednou nainstalovat ručně, další už půjdou samy.

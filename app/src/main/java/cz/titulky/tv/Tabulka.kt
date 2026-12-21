@@ -31,6 +31,7 @@ object Tabulka {
         /** [Fuki] Krátké věty (7 až 11 znaků) podle prvních a posledních tří znaků, pro hledání s jednou chybou čtení. */
         val kratkeZacatek = HashMap<String, MutableList<String>>()
         val kratkeKonec = HashMap<String, MutableList<String>>()
+        val trojice = Trojice()
     }
 
     private val indexy = CopyOnWriteArrayList<Index>()
@@ -220,6 +221,7 @@ object Tabulka {
                     ix.kratkeZacatek.getOrPut(en.substring(0, KUS_KRATKY)) { ArrayList(2) } += en
                     ix.kratkeKonec.getOrPut(en.substring(en.length - KUS_KRATKY)) { ArrayList(2) } += en
                 }
+                if (en.length >= MIN_PRO_KRATKE) ix.trojice.pridej(en)
             }
         }
         indexy += ix
@@ -285,6 +287,9 @@ object Tabulka {
             val kandidati = LinkedHashSet<String>()
             (if (kratka) ix.kratkeZacatek else ix.podleZacatku)[n.substring(0, kus)]?.let { kandidati += it.take(200) }
             (if (kratka) ix.kratkeKonec else ix.podleKonce)[n.substring(n.length - kus)]?.let { kandidati += it.take(200) }
+            // [Fuki] Chyba na začátku i na konci věty: ani prvních, ani posledních osm písmen nesedí přesně a věta se
+            // dřív nenašla, i když jinak souhlasila. Kandidáty proto dodá i shoda trojic písmen kdekoli ve větě.
+            kandidati += ix.trojice.nejblizsi(n, povoleno + 2)
             for (k in kandidati) {
                 if (kotlin.math.abs(k.length - n.length) > povoleno + 2) continue
                 val v = vzdalenost(n, k, povoleno + 2)
@@ -300,6 +305,13 @@ object Tabulka {
         return if (nejmensi <= jisto || druhy - nejmensi >= 2) nejlepsi else null
     }
 
+
+    private val JMENO = Regex("^[A-Z][A-Za-z0-9 .'-]{1,24}:\\s*(.+)$")
+
+    /** [Fuki] Které z replik na obrazovce (bez jména mluvčího) v češtině hry jsou. Mluví-li dva naráz, nemusí to být obě. */
+    fun nalezene(repliky: List<String>): List<Int> = repliky.indices.filter { i ->
+        preloz(JMENO.find(repliky[i])?.groupValues?.get(1) ?: repliky[i]) != null
+    }
 
     /**
      * Hra dlouhou repliku ukáže po kouscích („THEIA has mapped the scenario in great detail,“ →
@@ -427,4 +439,59 @@ object Tabulka {
         }
         return pred[b.length]
     }
+}
+
+/**
+ * [Fuki] Věty podle trojic písmen: překlep zničí nejvýš tři trojice, ostatní pořád ukazují na správnou větu, ať je
+ * chyba kdekoli. Čísla vět jsou v prostých polích (jedna trojice = jedno pole), ať index i desítek tisíc vět zabere
+ * v telefonu jen pár MB. Písmena mimo a–z a číslice se do trojic nepočítají, angličtina je nepotřebuje.
+ */
+internal class Trojice {
+    private val vety = ArrayList<String>()
+    private val seznamy = arrayOfNulls<IntArray>(ZNAKU * ZNAKU * ZNAKU)
+    private val pocty = IntArray(ZNAKU * ZNAKU * ZNAKU)
+
+    fun pridej(veta: String) {
+        val cislo = vety.size
+        vety += veta
+        for (t in trojice(veta)) {
+            val n = pocty[t]
+            var p = seznamy[t] ?: IntArray(4).also { seznamy[t] = it }
+            if (n == p.size) { p = p.copyOf(n + n / 2 + 1); seznamy[t] = p }
+            p[n] = cislo
+            pocty[t] = n + 1
+        }
+    }
+
+    /** Nejvýš [NEJVYS] vět, které mají s [hledana] nejvíc společných trojic a délkou se liší nejvýš o [oKolik]. */
+    fun nejblizsi(hledana: String, oKolik: Int): List<String> {
+        val hledane = trojice(hledana)
+        if (hledane.isEmpty() || vety.isEmpty()) return emptyList()
+        val shod = ShortArray(vety.size)
+        for (t in hledane) { val p = seznamy[t] ?: continue; for (i in 0 until pocty[t]) shod[p[i]]++ }
+        // Přihrádky podle počtu shod: seřadí se bez porovnávání desítek tisíc vět mezi sebou.
+        val prihradky = arrayOfNulls<ArrayList<String>>(hledane.size + 1)
+        for (i in shod.indices) {
+            val s = shod[i].toInt()
+            if (s == 0 || kotlin.math.abs(vety[i].length - hledana.length) > oKolik) continue
+            (prihradky[s] ?: ArrayList<String>().also { prihradky[s] = it }).let { if (it.size < NEJVYS) it += vety[i] }
+        }
+        val ven = ArrayList<String>(NEJVYS)
+        for (s in hledane.size downTo 1) for (v in prihradky[s] ?: continue) { ven += v; if (ven.size == NEJVYS) return ven }
+        return ven
+    }
+
+    private fun trojice(t: String): IntArray {
+        val ven = IntArray(maxOf(0, t.length - 2))
+        var n = 0
+        for (i in 0 until t.length - 2) {
+            val a = znak(t[i]); val b = znak(t[i + 1]); val c = znak(t[i + 2])
+            if (a >= 0 && b >= 0 && c >= 0) ven[n++] = (a * ZNAKU + b) * ZNAKU + c
+        }
+        return ven.copyOf(n).distinct().toIntArray()
+    }
+
+    private fun znak(z: Char): Int = when (z) { in 'a'..'z' -> z - 'a'; in '0'..'9' -> 26 + (z - '0'); else -> -1 }
+
+    private companion object { const val ZNAKU = 36; const val NEJVYS = 60 }
 }

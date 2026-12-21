@@ -27,6 +27,8 @@ class TabulkaTest {
                 "Thanks, mate.\tDíky, kamaráde.",
                 "Thanks, Kate.\tDíky, Kate.",
                 "Right.\tJasně.",
+                "Keep moving now.\tNezastavujte.",
+                "Stay together.\tDržte se u sebe.",
                 "THEIA has mapped the scenario in great detail, allowing us to recreate or reconfigure the mission parameters as we see fit.\tTHEIA zmapovala scénář do nejmenších detailů, což nám umožňuje znovu vytvořit nebo přenastavit parametry mise, jak uznáme za vhodné.",
                 "We need to get out of here. Follow me and stay close.\tMusíme odsud zmizet. Pojďte za mnou a držte se blízko.",
             ).joinToString("\n"))
@@ -51,6 +53,43 @@ class TabulkaTest {
         assertNull(Tabulka.najdi("We should leave before they come bIock."))
         // Úplně jiná věta se stejným začátkem se nenajde.
         assertNull(Tabulka.najdi("Sounds absolutely terrible to me"))
+    }
+
+    /** Chyba na začátku i na konci: prvních ani posledních osm písmen nesedí přesně a věta se do fuki56 nenašla. */
+    @Test fun chybaNaObouKoncich() {
+        assertEquals("Neviděl jste někde Q?", Tabulka.najdi("Haye you seen Q aroumd?"))
+        assertEquals("Musíme odsud zmizet. Pojďte za mnou a držte se blízko.", Tabulka.najdi("Ve need to get out of here. Follow me and stay clo5e."))
+        // Příklady od Codexu (#4): u 13 písmen se začátek a konec překrývají, takže stačila chyba uprostřed,
+        // a věta zkrácená z 12 na 11 písmen se hledala v jiném seznamu.
+        assertEquals("Nezastavujte.", Tabulka.najdi("Keep movlng now."))
+        assertEquals("Držte se u sebe.", Tabulka.najdi("Stay togethe."))
+        // Nejednoznačné zůstává nenalezené, i když se teď najde víc kandidátů.
+        assertNull(Tabulka.najdi("Ve should leave before they come bIock."))
+        assertNull(Tabulka.najdi("Completely different sentence here"))
+    }
+
+    /** Mluví dva naráz a jedna replika v češtině hry není. */
+    @Test fun jenNalezeneRepliky() {
+        assertEquals(listOf(0), Tabulka.nalezene(listOf("Bond: Sounds good.", "M: This line is not there at all.")))
+        assertEquals(listOf(0, 1), Tabulka.nalezene(listOf("Sounds good.", "Bond: Right.")))
+        assertEquals(emptyList<Int>(), Tabulka.nalezene(listOf("Nothing like that in the table.")))
+    }
+
+    /** Index z tisíců vět: se dvěma chybami na krajích se najde skoro vždycky a nikdy jiná věta. */
+    @Test fun trojiceVeVelkeTabulce() {
+        val nahoda = java.util.Random(7)
+        val slova = "we you they need want should leave wait open close door train car house money night morning never always under before after help find lost great small quiet follow stay hold break watch listen".split(" ")
+        val vety = LinkedHashSet<String>()
+        while (vety.size < 5000) vety += (1..5 + nahoda.nextInt(5)).joinToString("") { slova[nahoda.nextInt(slova.size)] }
+        val index = Trojice(); vety.forEach(index::pridej)
+        val zkouska = vety.shuffled(nahoda).take(500)
+        val nasel = zkouska.count { v ->
+            val zkomolena = StringBuilder(v).apply { setCharAt(2, 'q'); setCharAt(length - 3, 'q') }.toString()
+            v in index.nejblizsi(zkomolena, 4)
+        }
+        assertTrue("$nasel z 500", nasel >= 495)
+        assertEquals(emptyList<String>(), Trojice().nejblizsi("cokoli", 3))
+        assertEquals(emptyList<String>(), index.nejblizsi("ab", 3))
     }
 
     @Test fun kratkeVety() {
