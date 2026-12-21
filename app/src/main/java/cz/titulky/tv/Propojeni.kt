@@ -94,7 +94,7 @@ object Propojeni {
         /** Kdy naposledy přišla zpráva od telefonu (0 = ještě nikdy). */
         @Volatile var posledniZprava = 0L
             private set
-        private var posledniCislo = -1L
+        private val poradiZprav = PoradiZprav()
         private var posledniCisloVoleb = -1L
         // převzetí spárování telefonem
         private var kodSparovani: String? = null
@@ -218,9 +218,8 @@ object Propojeni {
                         if (casti.size < 5 || casti[0] != TITULEK) continue
                         posledniZprava = System.currentTimeMillis()
                         val cislo = casti[1].toLongOrNull() ?: continue
-                        // stejná zpráva znovu (kontrolní opakování) → jen "telefon žije"
-                        if (cislo == posledniCislo) continue
-                        posledniCislo = cislo
+                        // stejná zpráva znovu (kontrolní opakování) → jen "telefon žije"; opožděná starší → zahodit
+                        if (!poradiZprav.nova(cislo, android.os.SystemClock.elapsedRealtime())) continue
                         val doba = casti[2].toLongOrNull() ?: 6000L
                         // vlastní poloha a velikost titulků z telefonu (střed X, spodní hrana Y, šířka, velikost písma,
                         // 1 = právě se upravuje → ukázat rámeček)
@@ -521,9 +520,13 @@ object Propojeni {
             "$TITULEK\t$cislo\t$doba\t${escapuj(text)}\t${escapuj(napoveda)}$konec$sBarvami$sPozadim$sHlasem$sNapovedou$sTipem".toByteArray(Charsets.UTF_8)
         }
 
-        private fun posliTed() = posliData(zprava())
+        private fun posliTed() {
+            val (c, data) = synchronized(zamek) { cislo to zprava() }
+            // [Fuki] druhá kopie jen dokud je to poslední titulek; jinak by televize na chvíli vrátila starou větu
+            posliData(data) { c == cislo }
+        }
 
-        private fun posliData(data: ByteArray) {
+        private fun posliData(data: ByteArray, plati: () -> Boolean = { true }) {
             val ip = cilIp ?: return
             Thread {
                 runCatching {
@@ -532,7 +535,7 @@ object Propojeni {
                         s.send(DatagramPacket(data, data.size, kam, PORT_TITULKY))
                         Thread.sleep(60)
                         // podruhé, kdyby se první zpráva po Wi-Fi ztratila
-                        s.send(DatagramPacket(data, data.size, kam, PORT_TITULKY))
+                        if (plati()) s.send(DatagramPacket(data, data.size, kam, PORT_TITULKY))
                     }
                 }
             }.start()
