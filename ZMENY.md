@@ -4,6 +4,11 @@
 Od verze 0.10 se vyvíjí jen jedna aplikace (dřívější NextGen, větev `master`) – umí „Jen televize“ i „S telefonem“.
 Při každé nové verzi se zvýší číslo v `app/build.gradle.kts` (versionCode + versionName) a sem se dopíše, co je nového.
 
+## 0.20.1-fuki54
+- Jedna verze pro televizi i pro projektor s Androidem 6. Na televizi s Androidem 8 a novějším se nic nemění.
+- Na projektoru Xiaomi (Android 6.0.1) vyzkoušel Fuki 21. 12. zkušební verzi fuki53: přihlášení k Xboxu, titulky přes hru, bez zpoždění.
+- Sestavení na GitHubu má akce připnuté na přesné verze. Zkušební verzi jde vydat ručním spuštěním Vydání z vedlejší větve.
+
 ## 0.20.1-fuki53 (zkušební, jen pro projektor s Androidem 6; televizím se nenabízí)
 - Aplikace jde nainstalovat i na Android 6 a 7 (projektor Xiaomi má 6.0.1). Na Androidu 8 a novějším se nic nemění.
 - Na Androidu 6 a 7.0 kreslí titulky bez povolení „zobrazení přes jiné aplikace“ (starý projektor na něj nemusí mít obrazovku v nastavení).
