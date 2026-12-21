@@ -22,6 +22,7 @@
     <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
 
     <application
+        android:name=".Aplikace"
         android:allowBackup="false"
         android:icon="@drawable/gamelingo_ikona"
         android:roundIcon="@drawable/gamelingo_ikona"
