@@ -104,7 +104,7 @@ object Prevodnik {
         val cs = cs0.replace(Regex("\\s+"), " ").replace(Regex("<[^>]{1,40}>"), "").trim()
         if (en.length < 2 || cs.isEmpty() || en == cs) return
         if (en.none { it.isLetter() } || en.contains('\t') || cs.contains('\t')) return
-        d.putIfAbsent(en, cs)
+        if (en !in d) d[en] = cs
     }
 
     private fun tsv(t: String, d: MutableMap<String, String>) {

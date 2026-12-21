@@ -19,11 +19,12 @@ android {
 
     defaultConfig {
         applicationId = "cz.titulky.tv.fuki"
-        minSdk = 26
+        // [Fuki] 23 = Android 6, kvůli projektoru Xiaomi. Co starý Android neumí, řeší Stare.kt.
+        minSdk = 23
         targetSdk = 34
         // [Fuki] versionCode = 100 + číslo verze Fuki (každá nová verze musí mít vyšší číslo kvůli aktualizacím)
-        versionCode = 152
-        versionName = "0.20.1-fuki52"
+        versionCode = 154
+        versionName = "0.20.1-fuki54"
         buildConfigField("String", "GEMINI_KEY", "\"" + mistni.getProperty("gemini.key", "") + "\"")
         buildConfigField("String", "GEMINI_MODEL", "\"" + mistni.getProperty("gemini.model", "gemini-3.5-flash-lite") + "\"")
         // jen procesory, které mají televize (ARM) – aplikace je tak o třetinu menší

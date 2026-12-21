@@ -1,7 +1,6 @@
 package cz.titulky.tv
 
 import android.app.Notification
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
@@ -2490,15 +2489,12 @@ class RemotePlayService : Service() {
         }
         if (barvyJmen != null) i.putExtra(OverlayService.EXTRA_BARVY_JMEN, barvyJmen)
         // overlay většinou už běží → stačí startService; když ne, zkusit jako foreground službu
-        runCatching { startService(i) }.onFailure { runCatching { startForegroundService(i) } }
+        runCatching { startService(i) }.onFailure { runCatching { Stare.sluzba(this, i) } }
     }
 
     private fun startAsForeground() {
         val kanal = "titulky_remote"
-        getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel(kanal, "Remote Play", NotificationManager.IMPORTANCE_LOW)
-        )
-        val n = Notification.Builder(this, kanal)
+        val n = Stare.oznameni(this, kanal, "Remote Play")
             .setContentTitle("Titulky TV – čtu titulky z PS5")
             .setSmallIcon(android.R.drawable.ic_media_play)
             .build()
@@ -2544,7 +2540,7 @@ class RemotePlayService : Service() {
             context.getSharedPreferences("konzole", android.content.Context.MODE_PRIVATE).edit().putBoolean("xbox", naXbox).apply()
             naXboxu = naXbox
             if (aktivni) runCatching {
-                context.startForegroundService(Intent(context, RemotePlayService::class.java).setAction(ACTION_PREPNOUT))
+                Stare.sluzba(context, Intent(context, RemotePlayService::class.java).setAction(ACTION_PREPNOUT))
             }
         }
         /** Jak často kontrolovat, jestli už je PS5 zapnutá. */
@@ -2572,8 +2568,8 @@ class RemotePlayService : Service() {
         fun spustVse(context: android.content.Context, prevzit: Boolean = false) {
             // na telefonu se přes obraz nekreslí – overlay nespouštět
             if (!Rezim.jeTelefon(context))
-                runCatching { context.startForegroundService(Intent(context, OverlayService::class.java)) }
-            runCatching { context.startForegroundService(Intent(context, RemotePlayService::class.java).putExtra(EXTRA_PREVZIT, prevzit)) }
+                runCatching { Stare.sluzba(context, Intent(context, OverlayService::class.java)) }
+            runCatching { Stare.sluzba(context, Intent(context, RemotePlayService::class.java).putExtra(EXTRA_PREVZIT, prevzit)) }
         }
         const val SIRKA = 960
         const val VYSKA = 540

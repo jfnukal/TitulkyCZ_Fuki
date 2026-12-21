@@ -154,7 +154,7 @@ class VyvojActivity : Activity() {
         refreshState()
         ukazPosledniSnimek()
         // automaticky: když je spárováno a uživatel čtení nevypnul, spustit samo
-        if (udaje.sparovano && Settings.canDrawOverlays(this) &&
+        if (udaje.sparovano && Stare.smiPres(this) &&
             AutoStart.jeZapnuto(this) && !RemotePlayService.aktivni) {
             RemotePlayService.spustVse(this)
         }
@@ -185,7 +185,7 @@ class VyvojActivity : Activity() {
     }
 
     private fun refreshState() {
-        val ok = Settings.canDrawOverlays(this)
+        val ok = Stare.smiPres(this)
         status.text = if (ok) "Oprávnění overlay: povoleno ✔" else "Oprávnění overlay: chybí ✘"
         btnPermission.visibility = if (ok) View.GONE else View.VISIBLE
         btnStart.isEnabled = ok
@@ -247,8 +247,7 @@ class VyvojActivity : Activity() {
             return
         }
         stavPrekladu.text = "Za 10 s fotím obrazovku – přepni na PS5!"
-        startForegroundService(
-            Intent(this, SnimekService::class.java)
+        Stare.sluzba(this, Intent(this, SnimekService::class.java)
                 .putExtra(SnimekService.EXTRA_KOD, resultCode)
                 .putExtra(SnimekService.EXTRA_DATA, data)
         )
@@ -355,8 +354,7 @@ class VyvojActivity : Activity() {
     }
 
     private fun posliTitulek(text: String) {
-        startForegroundService(
-            Intent(this, OverlayService::class.java)
+        Stare.sluzba(this, Intent(this, OverlayService::class.java)
                 .setAction(OverlayService.ACTION_SET_TEXT)
                 .putExtra(OverlayService.EXTRA_TEXT, text)
         )
@@ -375,7 +373,7 @@ class VyvojActivity : Activity() {
     }
 
     private fun startOverlay() {
-        startForegroundService(Intent(this, OverlayService::class.java))
+        Stare.sluzba(this, Intent(this, OverlayService::class.java))
     }
 
     private fun info(barva: String) = TextView(this).apply {

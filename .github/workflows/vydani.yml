@@ -1,5 +1,7 @@
 # TitulkyCZ_Fuki – automatické sestavení a vydání APK
 # Spustí se po nahrání tagu ve tvaru v* (např. v0.20.1-fuki8) nebo ručně (Actions → Vydání → Run workflow).
+# Zkušební verze: ruční spuštění z jiné větve než master a fuki10 (nebo tag se slovem „zkouska“).
+# Vydá se jako pre-release, kterou televize samy nenabídnou.
 # Potřebné Secrets (Settings → Secrets and variables → Actions):
 #   KEYSTORE_BASE64   – podpisový klíč (.jks) zakódovaný do base64
 #   KEYSTORE_PASSWORD – heslo ke klíči
@@ -19,16 +21,16 @@ jobs:
   sestaveni:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Java 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
         with:
           distribution: temurin
           java-version: '17'
 
       - name: Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@748248ddd2a24f49513d8f472f81c3a07d4d50e1 # v4.4.4
 
       - name: Podpisový klíč
         env:
@@ -49,11 +51,21 @@ jobs:
           VERZE=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
           cp app/build/outputs/apk/release/app-release.apk "TitulkyCZ_Fuki_${VERZE}.apk"
           echo "VERZE=$VERZE" >> "$GITHUB_ENV"
+          # [Fuki] Zkušební verze: tag se slovem „zkouska“, nebo ruční spuštění z jiné větve než master a fuki10.
+          # Vydá se jako pre-release s tagem …-zkouska, takže ji aplikace v televizi jako aktualizaci nenabídne.
+          if [[ "$GITHUB_REF_NAME" == *zkouska* ]] || { [ "$GITHUB_REF_TYPE" = branch ] && [ "$GITHUB_REF_NAME" != master ] && [ "$GITHUB_REF_NAME" != fuki10 ]; }; then
+            echo "ZKOUSKA=true" >> "$GITHUB_ENV"; echo "TAG=v${VERZE}-zkouska" >> "$GITHUB_ENV"
+          else
+            echo "ZKOUSKA=false" >> "$GITHUB_ENV"; echo "TAG=v${VERZE}" >> "$GITHUB_ENV"
+          fi
 
       - name: Vydání na GitHubu
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
-          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || format('v{0}', env.VERZE) }}
-          name: TitulkyCZ_Fuki ${{ env.VERZE }}
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || env.TAG }}
+          name: TitulkyCZ_Fuki ${{ env.VERZE }}${{ env.ZKOUSKA == 'true' && ' (zkušební)' || '' }}
           files: TitulkyCZ_Fuki_*.apk
+          prerelease: ${{ env.ZKOUSKA == 'true' }}
+          # zkušební verze vzniká z větve, ne z hlavní řady
+          target_commitish: ${{ github.sha }}
           generate_release_notes: true

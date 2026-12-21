@@ -40,7 +40,14 @@ object Metro {
     private var tucne: Typeface? = null
 
     fun pismo(c: Context, vaha: Int): Typeface {
-        fun nacti(id: Int) = runCatching { c.resources.getFont(id) }.getOrDefault(Typeface.DEFAULT)
+        // [Fuki] Android 6 a 7 neumí písmo ze zdrojů načíst přímo: zkopíruje se do dočasného souboru a načte z něj.
+        fun nacti(id: Int): Typeface = runCatching {
+            if (android.os.Build.VERSION.SDK_INT >= 26) c.resources.getFont(id)
+            else java.io.File(c.cacheDir, "pismo-$id.ttf").let { f ->
+                if (f.length() == 0L) c.resources.openRawResource(id).use { z -> f.outputStream().use { z.copyTo(it) } }
+                Typeface.createFromFile(f)
+            }
+        }.getOrDefault(Typeface.DEFAULT)
         return when {
             vaha <= 300 -> lehke ?: nacti(R.font.jakarta_light).also { lehke = it }
             vaha <= 400 -> normalni ?: nacti(R.font.jakarta_regular).also { normalni = it }

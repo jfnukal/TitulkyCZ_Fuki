@@ -1,7 +1,6 @@
 package cz.titulky.tv
 
 import android.app.Notification
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
 import android.content.Context
@@ -159,7 +158,7 @@ class PrijemService : Service() {
     }
 
     private fun posli(i: Intent) {
-        runCatching { startService(i) }.onFailure { runCatching { startForegroundService(i) } }
+        runCatching { startService(i) }.onFailure { runCatching { Stare.sluzba(this, i) } }
     }
 
     private fun zastav() {
@@ -188,10 +187,7 @@ class PrijemService : Service() {
 
     private fun startAsForeground() {
         val kanal = "titulky_prijem"
-        getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel(kanal, "Titulky z telefonu", NotificationManager.IMPORTANCE_LOW)
-        )
-        val n = Notification.Builder(this, kanal)
+        val n = Stare.oznameni(this, kanal, "Titulky z telefonu")
             .setContentTitle("PlayCaption – titulky z telefonu")
             .setSmallIcon(android.R.drawable.ic_media_play)
             .build()
@@ -214,7 +210,7 @@ class PrijemService : Service() {
         @Volatile private var instance: PrijemService? = null
 
         fun spust(c: Context) {
-            runCatching { c.startForegroundService(Intent(c, PrijemService::class.java)) }
+            runCatching { Stare.sluzba(c, Intent(c, PrijemService::class.java)) }
         }
 
         fun zastav(c: Context) {

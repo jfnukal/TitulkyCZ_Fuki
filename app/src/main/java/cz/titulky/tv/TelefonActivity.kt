@@ -90,7 +90,7 @@ class TelefonActivity : Activity() {
         obnovTvTlacitko()
         ui.postDelayed(hledaniTv, 500)
         // převzít PS5 – když je připojená televize, sama se odpojí
-        runCatching { startForegroundService(Intent(this, RemotePlayService::class.java).putExtra(RemotePlayService.EXTRA_PREVZIT, true)) }
+        runCatching { Stare.sluzba(this, Intent(this, RemotePlayService::class.java).putExtra(RemotePlayService.EXTRA_PREVZIT, true)) }
     }
 
     override fun onResume() {
@@ -1281,8 +1281,10 @@ class TelefonActivity : Activity() {
     }
 
     private fun nastavVelikost(t: TextView) {
-        t.setAutoSizeTextTypeUniformWithConfiguration(
+        // [Fuki] samočinná velikost písma je až od Androidu 8, starší dostane pevnou
+        if (android.os.Build.VERSION.SDK_INT >= 26) t.setAutoSizeTextTypeUniformWithConfiguration(
             14, VELIKOSTI[velikost].toInt(), 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+        else t.textSize = VELIKOSTI[velikost]
     }
 
     private var posledni: String? = null
@@ -1326,7 +1328,7 @@ class TelefonActivity : Activity() {
                 tip.visibility = if (doTv) View.GONE else View.VISIBLE
                 if (doTv) {
                     // titulky jdou do televize → nahoře jen malý zelený řádek, víc místa pro nastavení
-                    titulek.setAutoSizeTextTypeWithDefaults(android.widget.TextView.AUTO_SIZE_TEXT_TYPE_NONE)
+                    if (android.os.Build.VERSION.SDK_INT >= 26) titulek.setAutoSizeTextTypeWithDefaults(android.widget.TextView.AUTO_SIZE_TEXT_TYPE_NONE)
                     titulek.textSize = 13f
                     titulek.setPadding(dp(20), dp(4), dp(20), dp(4))
                     obalTitulku.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)

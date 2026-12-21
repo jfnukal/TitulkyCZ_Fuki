@@ -21,7 +21,7 @@ class AutoStart : BroadcastReceiver() {
             Rezim.jeTelefon(context) -> "telefon (spouští se jen ručně)"
             !jeZapnuto(context) -> "vypnuto uživatelem"
             !RemotePlayUdaje(context).sparovano && XboxUcet.konzole(context) == null -> "není spárováno"
-            !Settings.canDrawOverlays(context) -> "chybí povolení překrytí"
+            !Stare.smiPres(context) -> "chybí povolení překrytí"
             // pojistka pro slabé televize: minulá automatická spuštění neskončila úspěšným
             // připojením (televize se přetížila / spadla) → nespouštět dokola, jen ručně z aplikace
             akce != Intent.ACTION_MY_PACKAGE_REPLACED && neuspesnychStartu(context) >= 2 ->
@@ -32,8 +32,8 @@ class AutoStart : BroadcastReceiver() {
         if (duvod != null) return
         prefs(context).edit().putInt("neuspesne", neuspesnychStartu(context) + 1).apply()
         try {
-            context.startForegroundService(Intent(context, OverlayService::class.java))
-            context.startForegroundService(Intent(context, RemotePlayService::class.java))
+            Stare.sluzba(context, Intent(context, OverlayService::class.java))
+            Stare.sluzba(context, Intent(context, RemotePlayService::class.java))
         } catch (e: Throwable) {
             zapis(context, "[autostart CHYBA: ${e.javaClass.simpleName}: ${e.message}]")
         }

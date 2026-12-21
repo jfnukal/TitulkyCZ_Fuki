@@ -1,7 +1,6 @@
 package cz.titulky.tv
 
 import android.app.Notification
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
 import android.content.Context
@@ -45,7 +44,7 @@ class OverlayService : Service() {
      */
     private fun zkusOkna(@Suppress("UNUSED_PARAMETER") pokus: Int) {
         wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
-        if (android.provider.Settings.canDrawOverlays(this) && runCatching { addOverlay() }.isSuccess) return
+        if (Stare.smiPres(this) && runCatching { addOverlay() }.isSuccess) return
         zapisLog("[CHYBÍ povolení „Zobrazovat přes jiné aplikace“ – titulky nejde ukázat]")
     }
 
@@ -60,11 +59,7 @@ class OverlayService : Service() {
 
     private fun startAsForeground() {
         val channelId = "titulky_overlay"
-        val nm = getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(
-            NotificationChannel(channelId, "Titulky", NotificationManager.IMPORTANCE_LOW)
-        )
-        val notification = Notification.Builder(this, channelId)
+        val notification = Stare.oznameni(this, channelId, "Titulky")
             .setContentTitle("Titulky TV běží")
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .build()
@@ -98,7 +93,7 @@ class OverlayService : Service() {
         val lp = WindowManager.LayoutParams(
             0,
             WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            Stare.OKNO_PRES,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
                 WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
@@ -407,7 +402,7 @@ class OverlayService : Service() {
 
     private fun oknoVoleb(pruhledne: Boolean) = WindowManager.LayoutParams(
         1, 1,
-        WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+        Stare.OKNO_PRES,
         WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
             WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
             WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
