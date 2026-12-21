@@ -1,6 +1,7 @@
 # TitulkyCZ_Fuki – automatické sestavení a vydání APK
 # Spustí se po nahrání tagu ve tvaru v* (např. v0.20.1-fuki8) nebo ručně (Actions → Vydání → Run workflow).
-# Tag se slovem „zkouska“ (např. v0.20.1-fuki53-zkouska) vydá zkušební verzi, kterou televize samy nenabídnou.
+# Zkušební verze: ruční spuštění z jiné větve než master a fuki10 (nebo tag se slovem „zkouska“).
+# Vydá se jako pre-release, kterou televize samy nenabídnou.
 # Potřebné Secrets (Settings → Secrets and variables → Actions):
 #   KEYSTORE_BASE64   – podpisový klíč (.jks) zakódovaný do base64
 #   KEYSTORE_PASSWORD – heslo ke klíči
@@ -50,13 +51,21 @@ jobs:
           VERZE=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
           cp app/build/outputs/apk/release/app-release.apk "TitulkyCZ_Fuki_${VERZE}.apk"
           echo "VERZE=$VERZE" >> "$GITHUB_ENV"
+          # [Fuki] Zkušební verze: tag se slovem „zkouska“, nebo ruční spuštění z jiné větve než master a fuki10.
+          # Vydá se jako pre-release s tagem …-zkouska, takže ji aplikace v televizi jako aktualizaci nenabídne.
+          if [[ "$GITHUB_REF_NAME" == *zkouska* ]] || { [ "$GITHUB_REF_TYPE" = branch ] && [ "$GITHUB_REF_NAME" != master ] && [ "$GITHUB_REF_NAME" != fuki10 ]; }; then
+            echo "ZKOUSKA=true" >> "$GITHUB_ENV"; echo "TAG=v${VERZE}-zkouska" >> "$GITHUB_ENV"
+          else
+            echo "ZKOUSKA=false" >> "$GITHUB_ENV"; echo "TAG=v${VERZE}" >> "$GITHUB_ENV"
+          fi
 
       - name: Vydání na GitHubu
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
-          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || format('v{0}', env.VERZE) }}
-          name: TitulkyCZ_Fuki ${{ env.VERZE }}
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || env.TAG }}
+          name: TitulkyCZ_Fuki ${{ env.VERZE }}${{ env.ZKOUSKA == 'true' && ' (zkušební)' || '' }}
           files: TitulkyCZ_Fuki_*.apk
-          # [Fuki] tag se slovem „zkouska“ = zkušební verze: aplikace ji jako aktualizaci nenabídne (ptá se jen na poslední řádné vydání)
-          prerelease: ${{ contains(github.ref_name, 'zkouska') }}
+          prerelease: ${{ env.ZKOUSKA == 'true' }}
+          # zkušební verze vzniká z větve, ne z hlavní řady
+          target_commitish: ${{ github.sha }}
           generate_release_notes: true
