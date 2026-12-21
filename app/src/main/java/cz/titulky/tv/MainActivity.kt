@@ -440,6 +440,7 @@ class MainActivity : Activity() {
      */
     private fun ukazHlavniTv() {
         obrazovka = "hlavni"
+        Tabulka.nactiVolby(this)
         Tabulka.nacti(getExternalFilesDir("tabulky"))
         val c = this
         val W = resources.displayMetrics.widthPixels
@@ -695,6 +696,7 @@ class MainActivity : Activity() {
     private fun ukazHlavniTelefon() {
         obrazovka = "hlavni"
         Volby.nacti(this)
+        Tabulka.nactiVolby(this)
         Tabulka.nacti(getExternalFilesDir("tabulky"), hotovo = { ui.post { if (obrazovka == "hlavni" && !isFinishing) ukazHlavniTelefon() } })
         val c = this
         val okraj = dp(16)

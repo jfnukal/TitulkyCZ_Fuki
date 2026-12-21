@@ -129,6 +129,8 @@ class Prekladac(context: android.content.Context? = null, cilovy: String = "cs")
         if (vstup.isEmpty()) { hotovo(""); return }
         // [Fuki] hotový lidský překlad z tabulky (komunitní čeština) má přednost
         Tabulka.preloz(text.trim())?.let { zdroj = "tabulka"; hotovo(it); return }
+        // [Fuki] „Jen čeština hry“: co v ní není, se nepřekládá (ani nápovědy, tipy a nabídky)
+        if (Tabulka.jenTabulka && Tabulka.maTabulkuHry()) { chyba("není v češtině hry"); return }
         cache.get(vstup)?.let { zdroj = "paměť"; hotovo(it); return }
         // služba mezitím skončila (překladač zavřený) → nic nedělat, hlavně nespadnout
         if (zavreno) { chyba("překladač zavřený"); return }
@@ -172,6 +174,7 @@ class Prekladac(context: android.content.Context? = null, cilovy: String = "cs")
         val vstup = upravSlang(text.trim())
         if (vstup.isEmpty()) { hotovo(""); return }
         Tabulka.preloz(text.trim())?.let { hotovo(it); return }
+        if (Tabulka.jenTabulka && Tabulka.maTabulkuHry()) { chyba("není v češtině hry"); return }
         // když už Google tuhle větu znal, vrátit rovnou dobrý překlad
         cache.get(vstup)?.let { hotovo(it); return }
         if (zavreno) { chyba("překladač zavřený"); return }

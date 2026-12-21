@@ -242,7 +242,10 @@ class Ctecka {
                         // krátké repliky ("Ah, gentlemen.", "Arthur...") rozpoznávač jazyka často neurčí →
                         // když v textu nejsou žádné znaky s diakritikou, bereme ho jako angličtinu
                         val bezDiakritiky = bezJmen.none { it.isLetter() && it.code > 127 }
-                        if (kod == "en" || (kod != "cs" && kod != "sk" && kod != cilovyJazyk && bezDiakritiky && bezJmen.length < 40 && anglickeSlovo(bezJmen))) hotovo(Titulek(repliky.map { vycisti(it) }, box, vybrane.size, jmenaBoxy,
+                        // [Fuki] krátká věta, kterou rozpoznávač jazyka netrefil („Figures.“ → katalánština), ale je
+                        // v nahrané češtině hry → je to titulek, přeložit
+                        val vTabulce = bezDiakritiky && bezJmen.length < 40 && Tabulka.najdi(bezJmen) != null
+                        if (kod == "en" || vTabulce || (kod != "cs" && kod != "sk" && kod != cilovyJazyk && bezDiakritiky && bezJmen.length < 40 && anglickeSlovo(bezJmen))) hotovo(Titulek(repliky.map { vycisti(it) }, box, vybrane.size, jmenaBoxy,
                             napovedaText?.let { vycisti(it) }, napovedaBox))
                         else hotovo(Titulek.NIC) // čeština, jiný jazyk nebo nejistota → nepřekládat
                     }

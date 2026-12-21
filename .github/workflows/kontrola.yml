@@ -19,7 +19,7 @@ jobs:
       - name: Sestavení (debug)
         run: |
           chmod +x ./gradlew
-          ./gradlew --no-daemon assembleDebug
+          ./gradlew --no-daemon assembleDebug testDebugUnitTest
       # [Fuki] Android 6 (projektor): vypíše volání, která starý Android nezná. Sestavení kvůli nim nepadá.
       - name: Co neumí Android 6
         if: always()
