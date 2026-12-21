@@ -38,6 +38,8 @@ class StrankaActivity : Activity() {
     private var pokus = 0
     private var cast = 0
     private var obraz: Bitmap? = null
+    /** Moje čekající žádost o snímek. Rušit se smí jen vlastní: okno otevřené hned po zavření tohohle už může mít svou. */
+    private var zadost: ((RemotePlayService.Companion.Snimek) -> Unit)? = null
 
     private lateinit var stav: TextView
     private lateinit var obsah: LinearLayout
@@ -58,12 +60,15 @@ class StrankaActivity : Activity() {
 
     override fun onDestroy() {
         pokus++
-        RemotePlayService.chciStranku.set(null)
+        zrusZadost()
         prace.shutdown()
         if (linaCtecka.isInitialized()) runCatching { ctecka.zavri() }
         if (linyPrekladac.isInitialized()) runCatching { prekladac.zavri() }
         super.onDestroy()
     }
+
+    /** Vrátí true, když ještě čekala (snímek nepřišel). */
+    private fun zrusZadost(): Boolean = zadost.let { zadost = null; it != null && RemotePlayService.chciStranku.compareAndSet(it, null) }
 
     private fun tlacitko(popis: String, akce: () -> Unit) = Metro.text(this, popis, 14f, Color.WHITE, 600).apply {
         gravity = Gravity.CENTER
@@ -111,15 +116,18 @@ class StrankaActivity : Activity() {
         obsah.removeAllViews()
         if (!RemotePlayService.bezi) { stav.text = "Telefon teď nemá obraz ze hry. Počkej, až se připojí, a dej Sejmout znovu."; return }
         stav.text = "Čtu obrazovku hry…"
-        RemotePlayService.chciStranku.set { s ->
+        val z = { s: RemotePlayService.Companion.Snimek ->
             runCatching { prace.execute {
                 val px = IntArray(s.jas.size) { val v = s.jas[it].toInt() and 0xFF; (0xFF shl 24) or (v shl 16) or (v shl 8) or v }
                 val b = Bitmap.createBitmap(px, s.sirka, s.vyska, Bitmap.Config.ARGB_8888)
                 ui.post { if (cislo == pokus) { obraz = b; precti(b, cislo) } }
             } }
+            Unit
         }
+        zadost = z
+        RemotePlayService.chciStranku.set(z)
         ui.postDelayed({
-            if (cislo == pokus && RemotePlayService.chciStranku.getAndSet(null) != null)
+            if (cislo == pokus && zrusZadost())
                 stav.text = "Ze hry nepřišel obraz. Zkontroluj spojení s konzolí a dej Sejmout znovu."
         }, CEKANI_MS)
     }
