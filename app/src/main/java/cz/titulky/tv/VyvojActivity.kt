@@ -247,8 +247,7 @@ class VyvojActivity : Activity() {
             return
         }
         stavPrekladu.text = "Za 10 s fotím obrazovku – přepni na PS5!"
-        startForegroundService(
-            Intent(this, SnimekService::class.java)
+        Stare.sluzba(this, Intent(this, SnimekService::class.java)
                 .putExtra(SnimekService.EXTRA_KOD, resultCode)
                 .putExtra(SnimekService.EXTRA_DATA, data)
         )
@@ -355,8 +354,7 @@ class VyvojActivity : Activity() {
     }
 
     private fun posliTitulek(text: String) {
-        startForegroundService(
-            Intent(this, OverlayService::class.java)
+        Stare.sluzba(this, Intent(this, OverlayService::class.java)
                 .setAction(OverlayService.ACTION_SET_TEXT)
                 .putExtra(OverlayService.EXTRA_TEXT, text)
         )
@@ -375,7 +373,7 @@ class VyvojActivity : Activity() {
     }
 
     private fun startOverlay() {
-        startForegroundService(Intent(this, OverlayService::class.java))
+        Stare.sluzba(this, Intent(this, OverlayService::class.java))
     }
 
     private fun info(barva: String) = TextView(this).apply {

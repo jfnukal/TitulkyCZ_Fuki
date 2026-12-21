@@ -2,7 +2,6 @@ package cz.titulky.tv
 
 import android.app.Activity
 import android.app.Notification
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
@@ -119,8 +118,7 @@ class SnimekService : Service() {
     }
 
     private fun ukaz(text: String, doba: Long = 8000) {
-        startForegroundService(
-            Intent(this, OverlayService::class.java)
+        Stare.sluzba(this, Intent(this, OverlayService::class.java)
                 .setAction(OverlayService.ACTION_SET_TEXT)
                 .putExtra(OverlayService.EXTRA_TEXT, text)
                 .putExtra(OverlayService.EXTRA_DOBA, doba)
@@ -135,10 +133,7 @@ class SnimekService : Service() {
 
     private fun startAsForeground() {
         val kanal = "titulky_snimek"
-        getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel(kanal, "Snímek obrazovky", NotificationManager.IMPORTANCE_LOW)
-        )
-        val n = Notification.Builder(this, kanal)
+        val n = Stare.oznameni(this, kanal, "Snímek obrazovky")
             .setContentTitle("Titulky TV – test snímku")
             .setSmallIcon(android.R.drawable.ic_menu_camera)
             .build()

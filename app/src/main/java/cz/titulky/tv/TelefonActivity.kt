@@ -90,7 +90,7 @@ class TelefonActivity : Activity() {
         obnovTvTlacitko()
         ui.postDelayed(hledaniTv, 500)
         // převzít PS5 – když je připojená televize, sama se odpojí
-        runCatching { startForegroundService(Intent(this, RemotePlayService::class.java).putExtra(RemotePlayService.EXTRA_PREVZIT, true)) }
+        runCatching { Stare.sluzba(this, Intent(this, RemotePlayService::class.java).putExtra(RemotePlayService.EXTRA_PREVZIT, true)) }
     }
 
     override fun onResume() {

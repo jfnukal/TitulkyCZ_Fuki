@@ -19,7 +19,8 @@ android {
 
     defaultConfig {
         applicationId = "cz.titulky.tv.fuki"
-        minSdk = 26
+        // [Fuki] 23 = Android 6, kvůli projektoru Xiaomi. Co starý Android neumí, řeší Stare.kt.
+        minSdk = 23
         targetSdk = 34
         // [Fuki] versionCode = 100 + číslo verze Fuki (každá nová verze musí mít vyšší číslo kvůli aktualizacím)
         versionCode = 152
