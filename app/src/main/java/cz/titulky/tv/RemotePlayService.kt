@@ -880,8 +880,11 @@ class RemotePlayService : Service() {
                         val konce = setOf('.', '!', '?', '…')
                         val docteno = text.length > prectenoPosledne.length && ted - prvniVidenoKdy < 3000 &&
                             text.trimEnd().lastOrNull() in konce && prectenoPosledne.trimEnd().lastOrNull() !in konce
-                        if (docteno) {
-                            zapis("  [titulek dočten – překládám celý]")
+                        // [Fuki] první čtení bylo zkomolené („Sounds abot Tight“), v tabulce se nenašlo a přeložil ho Google.
+                        // Teď je titulek přečtený líp a v tabulce je → ukázat lidský překlad místo strojového.
+                        val lepsiCteni = !docteno && text != prectenoPosledne && !posledniVTabulce && vTabulce(titulek.repliky)
+                        if (docteno || lepsiCteni) {
+                            zapis(if (docteno) "  [titulek dočten – překládám celý]" else "  [lepší čtení je v tabulce – překládám znovu]")
                             prectenoPosledne = text
                             zacatekPrekladu = ted
                             val barvy = titulek.repliky.indices.map { i ->
@@ -1102,6 +1105,14 @@ class RemotePlayService : Service() {
     private var predPred: String? = null
     private var posledniSpojeno = false
 
+    /** [Fuki] Poslední přeložený titulek byl celý z tabulky hotových překladů (lidský překlad). */
+    private var posledniVTabulce = false
+
+    /** [Fuki] Jsou všechny repliky (bez jména mluvčího) v tabulce hotových překladů? */
+    private fun vTabulce(repliky: List<String>): Boolean = repliky.isNotEmpty() && repliky.all { r ->
+        Tabulka.preloz(Regex("^[A-Z][A-Za-z0-9 .'-]{1,24}:\\s*(.+)$").find(r)?.groupValues?.get(1) ?: r) != null
+    }
+
     private fun prelozAUkaz(surove: List<String>, box: FloatArray?, radku: Int, barvyJmen: IntArray, cislo: Long, oprava: Boolean = false) {
         posledniAktivita = System.currentTimeMillis()
         if (!nast.dialogy) return
@@ -1176,9 +1187,8 @@ class RemotePlayService : Service() {
         }
         // [Fuki] AI překlad s kontextem hry běží souběžně – až dorazí, nahradí překlad z Googlu
         // (když jsou všechny repliky v tabulce hotových překladů, AI není potřeba – lidský překlad je lepší)
-        val vseZTabulky = repliky.all { r ->
-            Tabulka.preloz(Regex("^[A-Z][A-Za-z0-9 .'-]{1,24}:\\s*(.+)$").find(r)?.groupValues?.get(1) ?: r) != null
-        }
+        val vseZTabulky = vTabulce(repliky)
+        posledniVTabulce = vseZTabulky
         val zacatekAi = System.currentTimeMillis()
         // [Fuki] úsporný režim: krátké repliky („Yeah.“, „Come on!“) přeloží Google, AI jen delší věty
         val delsi = repliky.sumOf { r -> r.substringAfter(": ", r).trim().split(Regex("\\s+")).size } >= 6

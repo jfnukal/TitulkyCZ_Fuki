@@ -4,6 +4,11 @@
 Od verze 0.10 se vyvíjí jen jedna aplikace (dřívější NextGen, větev `master`) – umí „Jen televize“ i „S telefonem“.
 Při každé nové verzi se zvýší číslo v `app/build.gradle.kts` (versionCode + versionName) a sem se dopíše, co je nového.
 
+## 0.20.1-fuki55
+- **Nahraná čeština se najde i přes chyby čtení.** Z obrazu 720p se písmena pletou často („Sounds abot Tight“ místo „Sounds about right“). Taková věta se dřív v tabulce nenašla a Google přeložil zkomoleninu („Zní to jako těsný“). Teď projde víc chyb, pokud je nález jednoznačný. Krátké věty (7 až 11 znaků) snesou jednu chybu, ještě kratší se hledají jen přesně.
+- **Lepší čtení opraví překlad.** Když se titulek napodruhé přečte líp a v tabulce je, strojový překlad se vymění za ten z tabulky.
+- První zkoušky v projektu: `TabulkaTest`, běží v Kontrole.
+
 ## 0.20.1-fuki54
 - Jedna verze pro televizi i pro projektor s Androidem 6. Na televizi s Androidem 8 a novějším se nic nemění.
 - Na projektoru Xiaomi (Android 6.0.1) vyzkoušel Fuki 21. 12. zkušební verzi fuki53: přihlášení k Xboxu, titulky přes hru, bez zpoždění.

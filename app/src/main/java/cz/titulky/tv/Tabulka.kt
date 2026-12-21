@@ -27,6 +27,9 @@ object Tabulka {
         /** Pro hledání s chybou / části věty: začátek / konec normalizovaného textu → kandidáti. */
         val podleZacatku = HashMap<String, MutableList<String>>()
         val podleKonce = HashMap<String, MutableList<String>>()
+        /** [Fuki] Krátké věty (7 až 11 znaků) podle prvních a posledních tří znaků, pro hledání s jednou chybou čtení. */
+        val kratkeZacatek = HashMap<String, MutableList<String>>()
+        val kratkeKonec = HashMap<String, MutableList<String>>()
     }
 
     private val indexy = CopyOnWriteArrayList<Index>()
@@ -41,8 +44,11 @@ object Tabulka {
 
     /** Kolik znaků začátku/konce se bere pro hledání s chybou. */
     private const val KUS = 8
-    /** Kratší texty jen přesně (u krátkých vět by „podobné“ bylo něco úplně jiného). */
+    /** Od téhle délky se hledá i s víc chybami čtení. */
     private const val MIN_PRO_PODOBNE = 12
+    /** [Fuki] Krátké věty („Sounds good.“): nejvýš jedna chyba a jen když jim v tabulce není nic dalšího podobné. */
+    private const val MIN_PRO_KRATKE = 7
+    private const val KUS_KRATKY = 3
     /** Část věty (rozdělená replika) musí být aspoň takhle dlouhá, ať je jednoznačná. */
     private const val MIN_PRO_CAST = 20
 
@@ -109,6 +115,10 @@ object Tabulka {
                     ix.podleZacatku.getOrPut(en.substring(0, KUS)) { ArrayList(2) } += en
                     ix.podleKonce.getOrPut(en.substring(en.length - KUS)) { ArrayList(2) } += en
                 }
+                else if (en.length >= MIN_PRO_KRATKE) {
+                    ix.kratkeZacatek.getOrPut(en.substring(0, KUS_KRATKY)) { ArrayList(2) } += en
+                    ix.kratkeKonec.getOrPut(en.substring(en.length - KUS_KRATKY)) { ArrayList(2) } += en
+                }
             }
         }
         indexy += ix
@@ -155,23 +165,37 @@ object Tabulka {
         val n = norm(anglicky)
         if (n.length < 2) return null
         for (ix in ixy) ix.presne[n]?.let { return it }
-        if (n.length < MIN_PRO_PODOBNE) return null
-        // s chybou čtení: kandidáti se stejným začátkem nebo koncem
-        val povoleno = maxOf(1, n.length / 10)
+        if (n.length < MIN_PRO_KRATKE) return null
+        // [Fuki] Čtení z obrazu 720p plete písmena často („Sounds abot Tight“ místo „Sounds about right“).
+        // Dřív prošla jedna chyba na 10 znaků; věta se pak nenašla a Google přeložil zkomoleninu.
+        // Teď: jedna chyba na 10 znaků platí jako dřív. Víc chyb (až jedna na 6 znaků), a u krátkých vět
+        // jakákoli chyba, projde jen tehdy, když je nález jednoznačný – druhá nejbližší věta s jiným
+        // překladem je aspoň o dvě chyby dál.
+        val kratka = n.length < MIN_PRO_PODOBNE
+        val jisto = if (kratka) 0 else maxOf(1, n.length / 10)
+        val povoleno = if (kratka) 1 else maxOf(1, n.length / 6)
+        val kus = if (kratka) KUS_KRATKY else KUS
         var nejlepsi: String? = null
         var nejmensi = Int.MAX_VALUE
+        var druhy = Int.MAX_VALUE
         for (ix in ixy) {
             val kandidati = LinkedHashSet<String>()
-            ix.podleZacatku[n.substring(0, KUS)]?.let { kandidati += it.take(200) }
-            ix.podleKonce[n.substring(n.length - KUS)]?.let { kandidati += it.take(200) }
+            (if (kratka) ix.kratkeZacatek else ix.podleZacatku)[n.substring(0, kus)]?.let { kandidati += it.take(200) }
+            (if (kratka) ix.kratkeKonec else ix.podleKonce)[n.substring(n.length - kus)]?.let { kandidati += it.take(200) }
             for (k in kandidati) {
-                if (kotlin.math.abs(k.length - n.length) > povoleno) continue
-                val v = vzdalenost(n, k, povoleno)
-                if (v < nejmensi) { nejmensi = v; nejlepsi = ix.presne[k] }
+                if (kotlin.math.abs(k.length - n.length) > povoleno + 2) continue
+                val v = vzdalenost(n, k, povoleno + 2)
+                val cs = ix.presne[k]
+                when {
+                    v < nejmensi -> { if (cs != nejlepsi) druhy = nejmensi; nejmensi = v; nejlepsi = cs }
+                    cs != nejlepsi && v < druhy -> druhy = v
+                }
             }
         }
-        return if (nejmensi <= povoleno) nejlepsi else null
+        if (nejmensi > povoleno) return null
+        return if (nejmensi <= jisto || druhy - nejmensi >= 2) nejlepsi else null
     }
+
 
     /**
      * Hra dlouhou repliku ukáže ve dvou titulcích („we need to“ → „get that fire lit quick.“).
