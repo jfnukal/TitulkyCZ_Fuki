@@ -1110,9 +1110,7 @@ class RemotePlayService : Service() {
     private var posledniVTabulce = false
 
     /** [Fuki] Jsou všechny repliky (bez jména mluvčího) v tabulce hotových překladů? */
-    private fun vTabulce(repliky: List<String>): Boolean = repliky.isNotEmpty() && repliky.all { r ->
-        Tabulka.preloz(Regex("^[A-Z][A-Za-z0-9 .'-]{1,24}:\\s*(.+)$").find(r)?.groupValues?.get(1) ?: r) != null
-    }
+    private fun vTabulce(repliky: List<String>): Boolean = repliky.isNotEmpty() && Tabulka.nalezene(repliky).size == repliky.size
 
     private fun prelozAUkaz(surove: List<String>, box: FloatArray?, radku: Int, barvyJmen: IntArray, cislo: Long, oprava: Boolean = false) {
         posledniAktivita = System.currentTimeMillis()
@@ -1128,6 +1126,7 @@ class RemotePlayService : Service() {
         // Hra (např. RDR2) dělí dlouhou větu na dva titulky: "we need to" → "get that fire lit quick."
         // Druhý kousek začíná malým písmenem → přeložit ho dohromady s předchozím (zatím jen telefon).
         var repliky = puvodni
+        var barvy = barvyJmen
         val ted = System.currentTimeMillis()
         // oprava = stejný titulek dočtený celý ("…they get her" → "…they get here...") – spojit stejně jako napoprvé
         if (!oprava) predPred = predchoziAnglicky
@@ -1181,7 +1180,7 @@ class RemotePlayService : Service() {
             if (dobry) dobryHotov = true
             if (zAi) aiHotov = true
             posledniUkazany = cislo
-            ukazCesky(cesky, box, radku, barvyJmen)
+            ukazCesky(cesky, box, radku, barvy)
             if (dobry) ai.zapamatuj(cislo, repliky, cesky)
             // hlas čte hned první dobrý překlad (na AI nečeká – jinak začne číst pozdě)
             if (dobry) hlasPlan(cislo, cesky, zAi, cekatNaAi = false)
@@ -1193,9 +1192,16 @@ class RemotePlayService : Service() {
         // [Fuki] „Jen čeština hry“: co v ní není, se nepřekládá vůbec (žádný Google, AI ani náhled z telefonu).
         // Titulek se čte dál; jakmile se přečte líp a v češtině hry se najde, ukáže se.
         if (Tabulka.jenTabulka && Tabulka.maTabulkuHry() && !vseZTabulky) {
-            zapis("  → není v češtině hry – nepřekládám (Jen čeština hry)")
-            schovejCesky()
-            return
+            val nalezene = Tabulka.nalezene(repliky)
+            if (nalezene.isEmpty()) {
+                zapis("  → není v češtině hry – nepřekládám (Jen čeština hry)")
+                schovejCesky()
+                return
+            }
+            // Mluví dva naráz a v češtině hry je jen jeden → ukázat aspoň jeho. Dřív se zahodily obě repliky.
+            zapis("  → v češtině hry je ${nalezene.size} z ${repliky.size} replik, ukazuji jen je (Jen čeština hry)")
+            barvy = IntArray(nalezene.size) { barvyJmen.getOrElse(nalezene[it]) { 0 } }
+            repliky = nalezene.map { repliky[it] }
         }
         val zacatekAi = System.currentTimeMillis()
         // [Fuki] úsporný režim: krátké repliky („Yeah.“, „Come on!“) přeloží Google, AI jen delší věty

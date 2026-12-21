@@ -53,6 +53,39 @@ class TabulkaTest {
         assertNull(Tabulka.najdi("Sounds absolutely terrible to me"))
     }
 
+    /** Chyba na začátku i na konci: prvních ani posledních osm písmen nesedí přesně a věta se do fuki56 nenašla. */
+    @Test fun chybaNaObouKoncich() {
+        assertEquals("Neviděl jste někde Q?", Tabulka.najdi("Haye you seen Q aroumd?"))
+        assertEquals("Musíme odsud zmizet. Pojďte za mnou a držte se blízko.", Tabulka.najdi("Ve need to get out of here. Follow me and stay clo5e."))
+        // Nejednoznačné zůstává nenalezené, i když se teď najde víc kandidátů.
+        assertNull(Tabulka.najdi("Ve should leave before they come bIock."))
+        assertNull(Tabulka.najdi("Completely different sentence here"))
+    }
+
+    /** Mluví dva naráz a jedna replika v češtině hry není. */
+    @Test fun jenNalezeneRepliky() {
+        assertEquals(listOf(0), Tabulka.nalezene(listOf("Bond: Sounds good.", "M: This line is not there at all.")))
+        assertEquals(listOf(0, 1), Tabulka.nalezene(listOf("Sounds good.", "Bond: Right.")))
+        assertEquals(emptyList<Int>(), Tabulka.nalezene(listOf("Nothing like that in the table.")))
+    }
+
+    /** Index z tisíců vět: se dvěma chybami na krajích se najde skoro vždycky a nikdy jiná věta. */
+    @Test fun trojiceVeVelkeTabulce() {
+        val nahoda = java.util.Random(7)
+        val slova = "we you they need want should leave wait open close door train car house money night morning never always under before after help find lost great small quiet follow stay hold break watch listen".split(" ")
+        val vety = LinkedHashSet<String>()
+        while (vety.size < 5000) vety += (1..5 + nahoda.nextInt(5)).joinToString("") { slova[nahoda.nextInt(slova.size)] }
+        val index = Trojice(); vety.forEach(index::pridej)
+        val zkouska = vety.shuffled(nahoda).take(500)
+        val nasel = zkouska.count { v ->
+            val zkomolena = StringBuilder(v).apply { setCharAt(2, 'q'); setCharAt(length - 3, 'q') }.toString()
+            v in index.nejblizsi(zkomolena, 4)
+        }
+        assertTrue("$nasel z 500", nasel >= 495)
+        assertEquals(emptyList<String>(), Trojice().nejblizsi("cokoli", 3))
+        assertEquals(emptyList<String>(), index.nejblizsi("ab", 3))
+    }
+
     @Test fun kratkeVety() {
         assertEquals("To zní dobře.", Tabulka.najdi("Sounds goad."))
         // „Thanks, mate.“ a „Thanks, Kate.“ se liší jedním písmenem: zkomolené čtení mezi nimi nerozhodne.
