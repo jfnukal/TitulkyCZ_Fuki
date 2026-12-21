@@ -39,9 +39,9 @@ class TabulkaTest {
     @Test fun vicChybJenKdyzJeNalezJednoznacny() {
         // Ze záznamu 21. 12.: dvě chyby v patnácti znacích. Dřív se nenašlo a Google přeložil „Zní to jako těsný“.
         assertEquals("To zní správně.", Tabulka.najdi("Sounds abot Tight"))
-        // Dvě skoro stejné věty s různým překladem: jedna chyba (jako dřív) najde tu bližší, dvě chyby raději nic.
+        // Dvě skoro stejné věty s různým překladem: když je jedna blíž, najde se ta. Když jsou stejně daleko, raději nic.
         assertEquals("Měli bychom odejít, než se vrátí.", Tabulka.najdi("We should leave before they come bock."))
-        assertNull(Tabulka.najdi("We shouId leave before they come bIock."))
+        assertNull(Tabulka.najdi("We should leave before they come bIock."))
         // Úplně jiná věta se stejným začátkem se nenajde.
         assertNull(Tabulka.najdi("Sounds absolutely terrible to me"))
     }

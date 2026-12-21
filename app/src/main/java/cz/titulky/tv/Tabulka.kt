@@ -192,7 +192,8 @@ object Tabulka {
                 }
             }
         }
-        if (nejmensi > povoleno) return null
+        // dvě různě přeložené věty stejně daleko → nejde rozhodnout, raději nic než špatně
+        if (nejmensi > povoleno || druhy == nejmensi) return null
         return if (nejmensi <= jisto || druhy - nejmensi >= 2) nejlepsi else null
     }
 
