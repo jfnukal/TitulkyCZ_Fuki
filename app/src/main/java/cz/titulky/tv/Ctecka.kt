@@ -467,7 +467,8 @@ class Ctecka {
 
         /** Vypadá slovo jako nesmysl ze špatného čtení? ("tvgr", "lhvehite", "MuH", "vQur") */
         fun spatneSlovo(slovo: String): Boolean {
-            val w = slovo.trim('\'', '-')
+            // přivlastnění není součást slova („M's office“)
+            val w = slovo.trim('\'', '-').removeSuffix("'s")
             if (w.length < 2) return false
             // zkratky velkými písmeny ("HQ", "NATO", "RPG") jsou v pořádku
             if (w.length <= 5 && w.all { it.isUpperCase() }) return false
