@@ -1,0 +1,36 @@
+# Jen na zkoušku, do main nepatří. Pustí zkoušky vzhledu v emulátoru a snímky uloží do větve claude/pokus-snimky.
+name: Pokus
+on: { push: { branches: [claude/pokus-stranka] } }
+permissions:
+  contents: write
+jobs:
+  pokus:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+      - run: chmod +x gradlew && ./gradlew --no-daemon testDebugUnitTest assembleDebug assembleDebugAndroidTest --console=plain
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          arch: x86_64
+          profile: pixel_5
+          target: google_apis
+          disable-animations: true
+          script: bash pokus.sh
+      - name: Snímky do větve
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd ven && ls -la
+          git init -q -b claude/pokus-snimky
+          git add .
+          git -c user.name=robot -c user.email=robot@users.noreply.github.com commit -qm "Snímky z pokusu vzhledu (nesloučit)"
+          git push -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}" claude/pokus-snimky

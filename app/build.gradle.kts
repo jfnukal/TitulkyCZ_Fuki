@@ -21,6 +21,7 @@ android {
         applicationId = "cz.titulky.tv.fuki"
         // [Fuki] 23 = Android 6, kvůli projektoru Xiaomi. Co starý Android neumí, řeší Stare.kt.
         minSdk = 23
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         targetSdk = 34
         // [Fuki] versionCode = 100 + číslo verze Fuki (každá nová verze musí mít vyšší číslo kvůli aktualizacím)
         versionCode = 159
@@ -28,7 +29,7 @@ android {
         buildConfigField("String", "GEMINI_KEY", "\"" + mistni.getProperty("gemini.key", "") + "\"")
         buildConfigField("String", "GEMINI_MODEL", "\"" + mistni.getProperty("gemini.model", "gemini-3.5-flash-lite") + "\"")
         // jen procesory, které mají televize (ARM) – aplikace je tak o třetinu menší
-        ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }
+        ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a", "x86_64") }
     }
     buildFeatures { buildConfig = true }
     // [Fuki] podpis vydání: klíč z proměnných prostředí (GitHub Actions – Secrets) nebo z local.properties
@@ -60,6 +61,8 @@ android {
 }
 
 dependencies {
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test:runner:1.6.2")
     // [Fuki] zkoušky hledání v tabulce překladů (běží v Kontrole na GitHubu)
     testImplementation("junit:junit:4.13.2")
     implementation("androidx.core:core-ktx:1.13.1")
