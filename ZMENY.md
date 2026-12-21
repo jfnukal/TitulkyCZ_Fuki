@@ -4,6 +4,12 @@
 Od verze 0.10 se vyvíjí jen jedna aplikace (dřívější NextGen, větev `master`) – umí „Jen televize“ i „S telefonem“.
 Při každé nové verzi se zvýší číslo v `app/build.gradle.kts` (versionCode + versionName) a sem se dopíše, co je nového.
 
+## Android 6 (větev `claude/android6`, zatím nevydáno)
+- Aplikace jde nainstalovat i na Android 6 a 7 (projektor Xiaomi má 6.0.1). Na Androidu 8 a novějším se nic nemění.
+- Na Androidu 6 a 7.0 kreslí titulky bez povolení „zobrazení přes jiné aplikace“ (starý projektor na něj nemusí mít obrazovku v nastavení).
+- Co starý Android neumí, řeší `Stare.kt`. Kontrola po každém nahrání vypíše volání, která by na Androidu 6 spadla (teď žádné).
+- **Na projektoru nevyzkoušeno:** přihlášení k Xboxu, příjem obrazu, čtení textu, překlad bez služeb Google, výkon.
+
 ## 0.20.1-fuki52
 - Hra s nahranou komunitní češtinou (tabulkou): AI se vůbec nepoužívá (ani profil hry) – šetří kredit. Co v tabulce chybí, přeloží Google. V kartě Hraje se: „Čeština nahraná – AI se nepoužívá“.
 

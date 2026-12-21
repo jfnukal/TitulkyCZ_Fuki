@@ -117,7 +117,7 @@ object Aktualizace {
                 c.instanceFollowRedirects = true
                 c.connectTimeout = 10000; c.readTimeout = 30000
                 c.setRequestProperty("User-Agent", "TitulkyCZ_Fuki")
-                val celkem = c.contentLengthLong
+                val celkem = c.contentLength.toLong()   // [Fuki] contentLengthLong je až od Androidu 7; APK má desítky MB, Int stačí
                 c.inputStream.use { vstup ->
                     soubor.outputStream().use { vystup ->
                         val buf = ByteArray(64 * 1024)

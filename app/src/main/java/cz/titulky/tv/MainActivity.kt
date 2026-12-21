@@ -100,7 +100,7 @@ class MainActivity : Activity() {
         else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (obrazovka == "hlavni") ukazHlavni()
         // vrátil se z nastavení a povolení pořád nemá → televize ho asi schovává, ukázat návod
-        if (zkouselPovoleni && !Rezim.jeTelefon(this) && !Settings.canDrawOverlays(this)) ukazNavodPovoleni()
+        if (zkouselPovoleni && !Rezim.jeTelefon(this) && !Stare.smiPres(this)) ukazNavodPovoleni()
     }
 
     override fun onPause() {
@@ -283,7 +283,7 @@ class MainActivity : Activity() {
     /** "Jen televize" = dřívější Hotovo. */
     private fun hratTelevizi() {
         prefsBeta.edit().putString("rezimHry", "tv").apply()
-        if (nejakaKonzole && Settings.canDrawOverlays(this)) {
+        if (nejakaKonzole && Stare.smiPres(this)) {
             PrijemService.zastav(this)
             RemotePlayService.pozastaveno = false
             AutoStart.nastavZapnuto(this, true)
@@ -295,7 +295,7 @@ class MainActivity : Activity() {
 
     /** "S telefonem" = televize jen ukazuje titulky poslané z telefonu. */
     private fun hratSTelefonem() {
-        if (!Settings.canDrawOverlays(this)) return
+        if (!Stare.smiPres(this)) return
         prefsBeta.edit().putString("rezimHry", "tel").apply()
         // televize se od PS5 úplně odpojí (PS5 si vezme telefon)
         RemotePlayService.pozastaveno = true
@@ -519,7 +519,7 @@ class MainActivity : Activity() {
             return podT
         }
 
-        val muzePrekryvat = Settings.canDrawOverlays(this)
+        val muzePrekryvat = Stare.smiPres(this)
         val xbox = XboxUcet.konzole(this)
         // [Fuki] ruční volba má přednost; slabá TV rozhoduje jen, dokud si uživatel nevybral
         val rezimTel = when (prefsBeta.getString("rezimHry", null)) { "tel" -> true; "tv" -> false; else -> jeSlabaTv() }
@@ -1183,7 +1183,7 @@ class MainActivity : Activity() {
                             parovaniStav.text = if (ok) "✔ ${t("sparovano")}" else "✘ $zprava"
                             if (ok) {
                                 AutoStart.nastavZapnuto(this, true)
-                                if (!telefon && Settings.canDrawOverlays(this)) run { AutoStart.uspech(this); RemotePlayService.spustVse(this, prevzit = true) }
+                                if (!telefon && Stare.smiPres(this)) run { AutoStart.uspech(this); RemotePlayService.spustVse(this, prevzit = true) }
                                 ui.postDelayed({ ukazHlavni() }, 1200)
                             }
                         }

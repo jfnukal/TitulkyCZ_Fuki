@@ -154,7 +154,7 @@ class VyvojActivity : Activity() {
         refreshState()
         ukazPosledniSnimek()
         // automaticky: když je spárováno a uživatel čtení nevypnul, spustit samo
-        if (udaje.sparovano && Settings.canDrawOverlays(this) &&
+        if (udaje.sparovano && Stare.smiPres(this) &&
             AutoStart.jeZapnuto(this) && !RemotePlayService.aktivni) {
             RemotePlayService.spustVse(this)
         }
@@ -185,7 +185,7 @@ class VyvojActivity : Activity() {
     }
 
     private fun refreshState() {
-        val ok = Settings.canDrawOverlays(this)
+        val ok = Stare.smiPres(this)
         status.text = if (ok) "Oprávnění overlay: povoleno ✔" else "Oprávnění overlay: chybí ✘"
         btnPermission.visibility = if (ok) View.GONE else View.VISIBLE
         btnStart.isEnabled = ok

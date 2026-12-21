@@ -44,7 +44,7 @@ class OverlayService : Service() {
      */
     private fun zkusOkna(@Suppress("UNUSED_PARAMETER") pokus: Int) {
         wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
-        if (android.provider.Settings.canDrawOverlays(this) && runCatching { addOverlay() }.isSuccess) return
+        if (Stare.smiPres(this) && runCatching { addOverlay() }.isSuccess) return
         zapisLog("[CHYBÍ povolení „Zobrazovat přes jiné aplikace“ – titulky nejde ukázat]")
     }
 

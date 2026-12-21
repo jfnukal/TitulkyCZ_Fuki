@@ -21,7 +21,7 @@ class AutoStart : BroadcastReceiver() {
             Rezim.jeTelefon(context) -> "telefon (spouští se jen ručně)"
             !jeZapnuto(context) -> "vypnuto uživatelem"
             !RemotePlayUdaje(context).sparovano && XboxUcet.konzole(context) == null -> "není spárováno"
-            !Settings.canDrawOverlays(context) -> "chybí povolení překrytí"
+            !Stare.smiPres(context) -> "chybí povolení překrytí"
             // pojistka pro slabé televize: minulá automatická spuštění neskončila úspěšným
             // připojením (televize se přetížila / spadla) → nespouštět dokola, jen ručně z aplikace
             akce != Intent.ACTION_MY_PACKAGE_REPLACED && neuspesnychStartu(context) >= 2 ->

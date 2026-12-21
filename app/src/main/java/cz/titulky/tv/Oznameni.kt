@@ -16,7 +16,7 @@ import android.widget.TextView
 object Oznameni {
     fun ukaz(context: Context, text: String, dobaMs: Long = 4000) {
         val c = context.applicationContext
-        if (!Settings.canDrawOverlays(c)) return
+        if (!Stare.smiPres(c)) return
         val wm = c.getSystemService(Context.WINDOW_SERVICE) as WindowManager
         val d = c.resources.displayMetrics.density
         val pole = TextView(c).apply {
