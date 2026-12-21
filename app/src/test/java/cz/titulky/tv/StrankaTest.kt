@@ -60,6 +60,13 @@ class StrankaTest {
         assertEquals(listOf("Subtitles", "On", "Difficulty", "Normal", "Vibration", "Off", "Camera", "Inverted"), texty(nast))
     }
 
+    /** Z emulátoru: položky bez hodnot nad a pod nastavením. „Camera“ skončila až za svou hodnotou. */
+    @Test fun menuSHodnotamiJenNekde() {
+        val m = sloupec(200, 150, "Continue", "Load Game", "Subtitles", "Difficulty", "Camera", "Back") +
+            listOf(r("On", 800, 210), r("Normal", 800, 240), r("Inverted", 800, 270))
+        assertEquals(listOf("Continue", "Load Game", "Subtitles", "On", "Difficulty", "Normal", "Camera", "Inverted", "Back"), texty(m))
+    }
+
     /** Deník: vlevo krátké názvy úkolů, vpravo popis. Popis se nesmí prokládat názvy. */
     @Test fun seznamAPopisVedle() {
         assertEquals(listOf("Lost Letters", "The Miller", "Old Debts", levy.joinToString(" ")),

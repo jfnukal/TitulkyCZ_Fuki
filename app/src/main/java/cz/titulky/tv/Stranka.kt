@@ -42,7 +42,10 @@ internal object Stranka {
             if (s.size - nahore - dole < 2 * RADKU_SLOUPCE) continue
             val stred = s.subList(nahore, s.size - dole)
             val x = mezera(stred) ?: continue
-            // Nadpis nad celou stránkou (a číslo stránky pod ní) sahá přes oba sloupce, proto se nejdřív odloží.
+            // Nadpis nad celou stránkou (a číslo stránky pod ní) sahá přes oba sloupce, proto se nejdřív odloží. Co přes
+            // mezeru nesahá, patří do svého sloupce: jinak by se odložením řádků „našly“ sloupce i v menu s hodnotami.
+            if (nahore > 0 && x !in s[nahore - 1].left..s[nahore - 1].right) continue
+            if (dole > 0 && x !in s[s.size - dole].left..s[s.size - dole].right) continue
             slozSloupec(s.subList(0, nahore), ven, spatne)
             rozdel(stred.filter { (it.left + it.right) / 2 < x }, ven, spatne, hloubka + 1)
             rozdel(stred.filter { (it.left + it.right) / 2 >= x }, ven, spatne, hloubka + 1)

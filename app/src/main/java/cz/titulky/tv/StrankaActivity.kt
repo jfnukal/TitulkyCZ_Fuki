@@ -24,6 +24,8 @@ class StrankaActivity : Activity() {
         /** Výsledek: člověk si chce vybrat češtinu hry (seznam má TelefonActivity). */
         const val VYBRAT_CESTINU = RESULT_FIRST_USER
         private const val CEKANI_MS = 4_000L
+        /** U odstavce jen tam, kde se míchá s češtinou hry. Jinak to stojí jednou nahoře. */
+        private const val ONLINE = "Přeloženo online"
         private val CASTI = listOf("Celá", "Vlevo", "Vpravo")
     }
 
@@ -174,12 +176,12 @@ class StrankaActivity : Activity() {
             val v = Odstavec(d)
             obsah.addView(v, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
             if (d.cesky != null) { v.preklad(d.cesky, null); continue }
-            if (jenHra) { v.preklad(null, if (zeHry) "Není v češtině hry" else null); continue }
+            if (jenHra) { v.preklad(null, null); continue }
             v.preklad(null, "Překládám…")
             zbyva++
             prelozOnline(d.puvodni) { cs, odkud ->
                 if (cislo != pokus) return@prelozOnline
-                if (cs == null) { nejde++; v.preklad(null, "Nepodařilo se přeložit") } else v.preklad(cs, odkud)
+                if (cs == null) { nejde++; v.preklad(null, "Nepodařilo se přeložit") } else v.preklad(cs, odkud.takeUnless { it == ONLINE && !zeHry })
                 if (--zbyva == 0 && nejde > 0) stav.text = popisStavu(dily.size - chybi, chybi, false, zeHry) + " Nepřeloženo: $nejde."
             }
         }
@@ -202,7 +204,7 @@ class StrankaActivity : Activity() {
         val kousky = Stranka.kousky(text)
         val casti = arrayOfNulls<String>(kousky.size)
         var zbyva = kousky.size; var chyba = false; var vTelefonu = false
-        fun dalsi() { if (--zbyva == 0) hotovo(if (chyba) null else casti.joinToString(" "), if (vTelefonu) "Přeložil telefon, bez internetu" else "Přeloženo online") }
+        fun dalsi() { if (--zbyva == 0) hotovo(if (chyba) null else casti.joinToString(" "), if (vTelefonu) "Přeložil telefon, bez internetu" else ONLINE) }
         for ((i, k) in kousky.withIndex()) prekladac.prelozMimoTabulku(k,
             { cs -> if (prekladac.zdroj == "tv") vTelefonu = true; casti[i] = cs; if (cs.isBlank()) chyba = true; dalsi() },
             { chyba = true; dalsi() })
