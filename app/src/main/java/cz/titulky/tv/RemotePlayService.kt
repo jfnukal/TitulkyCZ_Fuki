@@ -87,7 +87,7 @@ class RemotePlayService : Service() {
     private var otiskMinulehoSnimku: IntArray? = null
     private var zmenaOd = 0L
     private var posledniCteniKdy = 0L
-    private val poradi = java.util.concurrent.atomic.AtomicLong(0)
+    private val cteni = PlatnostCteni()
     /** Pořadí posledního zpracovaného / ukázaného snímku – starší výsledky se zahodí. */
     private var posledniVysledek = 0L
     private var posledniUkazany = 0L
@@ -175,6 +175,7 @@ class RemotePlayService : Service() {
     override fun onCreate() {
         super.onCreate()
         Pady.hlidej(this)
+        Tabulka.priZmene = poZmeneHry
         // televize, která sama o sobě hlásí "málo paměti" → rovnou šetřit
         runCatching {
             val am = getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager
@@ -493,14 +494,15 @@ class RemotePlayService : Service() {
         if (telefon || obrazPresGl) {
             zapis(if (telefon) "[obraz: OpenGL (telefon)]" else "[obraz: OpenGL (televize)]")
             val g = GlSnimac(sirkaStreamu, vyskaStreamu) { gl ->
+                val cislo = cteni.dalsi()
                 try {
                     val volna = volnaCteckaProSnimek()
-                    if (volna != null) zpracuj(volna, sirkaStreamu.toFloat(), vyskaStreamu.toFloat()) { vyrezZGl(gl) }
+                    if (volna != null) zpracuj(volna, cislo, sirkaStreamu.toFloat(), vyskaStreamu.toFloat()) { vyrezZGl(gl) }
                 } catch (e: Throwable) { chybaObrazu(e) }
                 // volby odpovědí (žlutý rámeček) – vlastní čtečka, titulky nijak nebrzdí
-                if (Volby.zapnuto) runCatching { ctiVolby(gl) }.onFailure { zapis("[CHYBA volby: ${it.message}]") }
+                if (Volby.zapnuto) runCatching { ctiVolby(gl, cislo) }.onFailure { zapis("[CHYBA volby: ${it.message}]") }
                 // [Fuki] tip / tutoriál v rohu obrazu (RDR2 vlevo nahoře)
-                if (nast.napovedy) runCatching { ctiTip(gl.sirka, gl.vyska) { x, y, w, h -> gl.precti(x, y, w, h) } }
+                if (nast.napovedy) runCatching { ctiTip(cislo, gl.sirka, gl.vyska) { x, y, w, h -> gl.precti(x, y, w, h) } }
             }
             plocha = g.start()
             snimac = g
@@ -509,9 +511,10 @@ class RemotePlayService : Service() {
             reader = r
             r.setOnImageAvailableListener({ ir ->
                 try {
+                    val cislo = cteni.dalsi()
                     ir.acquireLatestImage()?.let { img ->
                         val volna = volnaCteckaProSnimek()
-                        if (volna != null) zpracuj(img, volna) else img.close()
+                        if (volna != null) zpracuj(img, volna, cislo) else img.close()
                     }
                 } catch (e: Throwable) { chybaObrazu(e) }
             }, bg)
@@ -659,16 +662,16 @@ class RemotePlayService : Service() {
     }
 
     /** Vezme snímek, vyřízne spodní část (titulky), přečte, přeloží, ukáže. */
-    private fun zpracuj(img: android.media.Image, c: Int) =
-        zpracuj(c, img.width.toFloat(), img.height.toFloat()) {
+    private fun zpracuj(img: android.media.Image, c: Int, cislo: Long) =
+        zpracuj(c, cislo, img.width.toFloat(), img.height.toFloat()) {
             try { vyrizni(img) } finally { img.close() }
         }
 
-    private fun zpracuj(c: Int, sirkaObrazu: Float, vyskaObrazu: Float, ziskejVyrez: () -> Vyrez) {
+    /** [cislo] z [cteni] se bere hned při převzetí snímku, ne až tady: než na něj přijde řada, může se změnit hra. */
+    private fun zpracuj(c: Int, cislo: Long, sirkaObrazu: Float, vyskaObrazu: Float, ziskejVyrez: () -> Vyrez) {
         obsazeno[c].set(true)
         val zacatek = System.currentTimeMillis()
         obsazenoOd[c] = zacatek
-        val cislo = poradi.incrementAndGet()
         val ctecka = ctecky[c]
         val rucni = rucniOblast()
         // jiná oblast než minule (zapnul/vypnul/posunul modrý rámeček) → zapomenout naučené pruhy
@@ -683,6 +686,7 @@ class RemotePlayService : Service() {
         val odX = if (rucni != null) (sirkaObrazu * rucni[0]).toInt().and(1.inv()).toFloat() else sirkaObrazu * (1 - STRED_SIRKA) / 2
         val odY = if (rucni != null) (vyskaObrazu * rucni[1]).toInt().and(1.inv()).toFloat() else vyskaObrazu * (1 - SPODNI_CAST)
         val vyrez = try { ziskejVyrez() } catch (e: Throwable) { obsazeno[c].set(false); throw e }
+        if (!cteni.plati(cislo)) { obsazeno[c].set(false); return } // čekal ve frontě a mezitím se změnila hra
         // na obrazovce se nic nezměnilo (pořád stejný titulek) → nečíst znovu,
         // čtečka je pak volná a nový titulek přečte hned, jak se objeví
         val otisk = otisk(vyrez)
@@ -692,7 +696,7 @@ class RemotePlayService : Service() {
         if (stary != null && zacatek - posledniCteniKdy < 3000 && stejny(stary, otisk)) {
             stSkipStejne++
             // obraz se nezměnil → minulý titulek (když nějaký byl) pořád visí
-            if (!posledniPrazdne) predchoziVidenKdy = zacatek
+            if (!posledniPrazdne) spojeniVety.videno(zacatek)
             obsazeno[c].set(false)
             return
         }
@@ -746,6 +750,12 @@ class RemotePlayService : Service() {
         }
         ctecka.prectiPosledniTitulek(pas.bitmapa, pasmaNapovedy = pasmaNapovedy,
             hotovo = { surovy ->
+                // [Fuki] snímek je ještě z předchozí hry (nebo z doby před změnou češtiny) → zahodit a přečíst nový
+                if (!cteni.plati(cislo)) {
+                    obsazeno[c].set(false)
+                    posledniOtisk = null
+                    return@prectiPosledniTitulek
+                }
                 // Dialog nenalezen, ale je tu nápověda (RDR2: "Hold ⓧ to continue following") nebo je scéna světlá:
                 // dialog nad nápovědou se ve sněhu/mlze často vůbec nenajde (čte se jen pruh s nápovědou)
                 // → přečíst ještě jednou celou oblast titulků, ve světlejší scéně s vytaženým kontrastem
@@ -843,15 +853,15 @@ class RemotePlayService : Service() {
                 }
                 zapis("[OCR #$cislo, řádků ${titulek.radku}] ${ctecka.diagnostika}")
                 // [z PlayCaption 0.22] zkrácený / mizející / rozepsaný titulek musí potvrdit druhé čtení
-                if (!stabilitaTitulku.prijmi(text, otiskObrazu, titulek.radku)) {
+                // [Fuki] všechny repliky přesně sedí s češtinou hry → je to titulek a je přečtený správně, na nic se nečeká
+                val znamy = titulek.repliky.isNotEmpty() && titulek.repliky.all(Tabulka::znamaVeta)
+                if (!stabilitaTitulku.prijmi(text, otiskObrazu, titulek.radku, znamy)) {
                     zapis("  → čekám na úplné/potvrzené OCR (${text.length} znaků)")
                     posledniOtisk = null // neúplný výsledek potvrdit dalším OCR, ne až za 3 s
                     return@prectiPosledniTitulek
                 }
                 // nic se nenašlo – zapsat, ať je v záznamu vidět, že se četlo (a jak světlá byla scéna)
                 // [Fuki] krátká celá slova („Hey“, „But“, „No“) jsou titulek, ne prázdné čtení
-                // [Fuki] všechny repliky přesně sedí s češtinou hry → je to titulek a je přečtený správně, na nic se nečeká
-                val znamy = titulek.repliky.isNotEmpty() && titulek.repliky.all(Tabulka::znamaVeta)
                 val prazdny = text.length < 4 && !znamy && !(text.length >= 2 && text.all { it.isLetter() } && Ctecka.anglickeSlovo(text))
                 posledniPrazdne = prazdny && surovy.napoveda == null
                 if (prazdny && surovy.napoveda == null)
@@ -867,7 +877,7 @@ class RemotePlayService : Service() {
                     // nápověda k ovládání, menu, název úkolu… – nepřekládat
                     zapis("  → přeskočeno (" + (if (jeStaticky(text)) "visí dlouho" else "nevypadá jako věta") + ")")
                     // mezi dvěma titulky bylo něco jiného ("Jenny…") → další titulek už není pokračování
-                    if (!podobne(text, prectenoPosledne)) predchoziAnglicky = null
+                    if (!podobne(text, prectenoPosledne)) spojeniVety.preruseno()
                     // na obrazovce už je něco jiného → starý český titulek hned schovat
                     if (prectenoPosledne.isNotEmpty() && !podobne(text, prectenoPosledne)) {
                         prectenoPosledne = ""
@@ -877,7 +887,7 @@ class RemotePlayService : Service() {
                     prazdnychZaSebou = 0
                     val ted = System.currentTimeMillis()
                     if (podobne(text, prectenoPosledne) && !Tabulka.jinaVeta(prectenoPosledne, text)) {
-                        predchoziVidenKdy = ted // titulek pořád visí
+                        spojeniVety.videno(ted) // titulek pořád visí
                         // titulek se přečetl ještě při vynořování bez konce ("…they get her") a teď je celý
                         // ("…they get here...") → přeložit znovu, ať se nepřekládá useknutá věta
                         val konce = setOf('.', '!', '?', '…')
@@ -916,7 +926,7 @@ class RemotePlayService : Service() {
                         // titulek se teprve vynořuje a začátek je ještě průhledný ("et Davey rest…" místo
                         // "Let Davey rest…") → začíná malým písmenem, ale nemůže to být pokračování věty
                         // → chvilku počkat a přečíst znovu (nejvýš ~0,4 s)
-                        val pokracovaniMozne = predchoziAnglicky != null && ted - predchoziVidenKdy < 2500
+                        val pokracovaniMozne = spojeniVety.muzePokracovat(ted)
                         if (!znamy && text.trimStart().firstOrNull()?.isLowerCase() == true && !pokracovaniMozne && useknutychZaSebou < 4) {
                             useknutychZaSebou++
                             if (useknutychZaSebou == 1) zapis("  [začátek titulku se teprve vynořuje – čtu znovu]")
@@ -1007,10 +1017,11 @@ class RemotePlayService : Service() {
         if (jeKusRepliky(text)) { zapis("  [nápověda = replika, přeskakuji: ${text.take(60)}]"); return }
         if (podobne(text, posledniNapoveda)) return
         posledniNapoveda = text
+        val verze = Tabulka.verze
         val (cista, tlacitko) = tlacitko(text)
         prekladac.preloz(cista,
             hotovo = { preklad ->
-                if (posledniNapoveda != text) return@preloz
+                if (posledniNapoveda != text || verze != Tabulka.verze) return@preloz
                 val cesky = opravJmena(cista, preklad)
                 zapis("  → NÁPOVĚDA: $cesky" + (tlacitko?.let { " [$it]" } ?: ""))
                 ukazNapovedu(if (tlacitko != null) "$tlacitko  $cesky" else cesky, box)
@@ -1098,15 +1109,7 @@ class RemotePlayService : Service() {
     }
 
     /** Přeloží každou repliku zvlášť (jméno postavy nechá) a ukáže je pod sebou. */
-    /** Poslední anglický titulek (pro spojení věty rozdělené hrou na dva titulky). */
-    private var predchoziAnglicky: String? = null
-    private var predchoziKdy = 0L
-    /** Kdy byl předchozí titulek naposledy vidět na obrazovce (pokračování věty přichází hned po něm). */
-    @Volatile private var predchoziVidenKdy = 0L
-
-    /** Titulek před tím posledním (pro opravu dočteného titulku) a jestli se poslední spojoval. */
-    private var predPred: String? = null
-    private var posledniSpojeno = false
+    private val spojeniVety = SpojeniVety()
 
     /** [Fuki] Poslední přeložený titulek byl celý z tabulky hotových překladů (lidský překlad). */
     private var posledniVTabulce = false
@@ -1125,45 +1128,10 @@ class RemotePlayService : Service() {
             // [Fuki] samotné jméno bez textu („Arthur:“) není replika – neukazovat
             .filter { !Regex("^[\\p{Lu}][\\p{L}0-9 .'-]{0,24}:\\s*[.…]*\\s*$").matches(it.trim()) }
         if (puvodni.isEmpty()) { zapis("  [jen jméno bez textu – přeskakuji]"); return }
-        // Hra (např. RDR2) dělí dlouhou větu na dva titulky: "we need to" → "get that fire lit quick."
-        // Druhý kousek začíná malým písmenem → přeložit ho dohromady s předchozím (zatím jen telefon).
-        var repliky = puvodni
         var barvy = barvyJmen
-        val ted = System.currentTimeMillis()
-        // oprava = stejný titulek dočtený celý ("…they get her" → "…they get here...") – spojit stejně jako napoprvé
-        if (!oprava) predPred = predchoziAnglicky
-        val pred = predPred
-        val nova = puvodni.singleOrNull()
-        // Taky "well we're gonna be..." → "gone." (předchozí končí třemi tečkami) – i v televizi.
-        val predKonec = pred?.trimEnd() ?: ""
-        // čtečka občas přečte "..." jen jako ".." ("Oh yeah.." → "and Mr. Smith, get yourself indoors.")
-        val predTecky = predKonec.endsWith("..") || predKonec.endsWith("…")
-        val novaZacatek = nova?.trimStart() ?: ""
-        val novaPokracuje = novaZacatek.firstOrNull()?.isLowerCase() == true ||
-            novaZacatek.startsWith("...") || novaZacatek.startsWith("…")
-        // jen když pokračování přišlo hned (do 2,5 s od zmizení předchozího titulku) a nic jiného mezi
-        // tím nebylo – jinak by se spojilo s něčím, co k tomu nepatří ("I loved Davey…" + "they may be okay")
-        val casOk = if (oprava) posledniSpojeno else ted - predchoziKdy < 15000 && ted - predchoziVidenKdy < 2500
-        var spojeno = false
-        if (nova != null && pred != null && casOk && novaPokracuje &&
-            (predTecky || predKonec.lastOrNull() !in listOf('.', '!', '?', '"', '…'))
-        ) {
-            val zacatek = predKonec.trimEnd('.', '…', ' ')
-            val konec = novaZacatek.trimStart('.', '…', ' ')
-            // "Now all of you..." → "all of you..." je jen opakování, ne pokračování → nespojovat
-            val opakovani = zacatek.lowercase().endsWith(konec.trimEnd('.', '…', ' ').lowercase()) ||
-                StabilitaTextu.opakovaneCteni(zacatek, konec)
-            if (zacatek.isNotEmpty() && konec.isNotEmpty() && !opakovani) {
-                // tři tečky nechat – Google pak ví, že jde o pauzu v řeči ("we've had... well, a bad couple of days")
-                repliky = listOf(if (predTecky) "$zacatek... $konec" else "$zacatek $konec")
-                zapis("  [spojuji rozdělenou větu]")
-                spojeno = true
-            }
-        }
-        posledniSpojeno = spojeno
-        predchoziAnglicky = puvodni.lastOrNull()
-        predchoziKdy = ted
-        predchoziVidenKdy = ted
+        // hra dělí dlouhou větu na dva titulky → druhý kousek přeložit dohromady s prvním
+        var repliky = spojeniVety.spoj(puvodni, System.currentTimeMillis(), oprava)
+        if (repliky !== puvodni) zapis("  [spojuji rozdělenou větu]")
         // jazyk se mohl v aplikaci změnit
         val cil = nast.jazykNeboCs
         prekladac.nastavJazyk(cil)
@@ -1172,7 +1140,12 @@ class RemotePlayService : Service() {
         var dobryKdy = 0L
         var aiHotov = false
         var aiBezi = false
+        var zTabulky = false
+        val hraAi = ai.generaceHry
         fun ukazJestli(cesky: String, dobry: Boolean, zAi: Boolean = false) {
+            // [Fuki] mezitím se změnila hra, čeština nebo se zapnulo „Jen čeština hry“ → tenhle překlad už neplatí. Neukázat, nečíst
+            // nahlas ani nezapamatovat. Co je pořád na obrazovce, se přečte a přeloží znovu, viz [prectiZnovu].
+            if (!cteni.plati(cislo)) return
             if (cislo < posledniUkazany) return // mezitím se ukázala novější replika
             // [Fuki] mezitím se začala překládat novější replika → starý (pomalý) překlad už neukazovat
             if (cislo < posledniPrekladany) return
@@ -1182,8 +1155,8 @@ class RemotePlayService : Service() {
             if (dobry) dobryHotov = true
             if (zAi) aiHotov = true
             posledniUkazany = cislo
-            ukazCesky(cesky, box, radku, barvy)
-            if (dobry) ai.zapamatuj(cislo, repliky, cesky)
+            ukazCesky(cesky, box, radku, barvy, online = !zTabulky)
+            if (dobry) ai.zapamatuj(hraAi, cislo, repliky, cesky)
             // hlas čte hned první dobrý překlad (na AI nečeká – jinak začne číst pozdě)
             if (dobry) hlasPlan(cislo, cesky, zAi, cekatNaAi = false)
         }
@@ -1191,9 +1164,10 @@ class RemotePlayService : Service() {
         // (když jsou všechny repliky v tabulce hotových překladů, AI není potřeba – lidský překlad je lepší)
         val vseZTabulky = vTabulce(repliky)
         posledniVTabulce = vseZTabulky
+        zTabulky = vseZTabulky
         // [Fuki] „Jen čeština hry“: co v ní není, se nepřekládá vůbec (žádný Google, AI ani náhled z telefonu).
         // Titulek se čte dál; jakmile se přečte líp a v češtině hry se najde, ukáže se.
-        if (Tabulka.jenTabulka && Tabulka.maTabulkuHry() && !vseZTabulky) {
+        if (Tabulka.jenZHry() && !vseZTabulky) {
             val nalezene = Tabulka.nalezene(repliky)
             if (nalezene.isEmpty()) {
                 zapis("  → není v češtině hry – nepřekládám (Jen čeština hry)")
@@ -1204,12 +1178,13 @@ class RemotePlayService : Service() {
             zapis("  → v češtině hry je ${nalezene.size} z ${repliky.size} replik, ukazuji jen je (Jen čeština hry)")
             barvy = IntArray(nalezene.size) { barvyJmen.getOrElse(nalezene[it]) { 0 } }
             repliky = nalezene.map { repliky[it] }
+            zTabulky = true
         }
         val zacatekAi = System.currentTimeMillis()
         // [Fuki] úsporný režim: krátké repliky („Yeah.“, „Come on!“) přeloží Google, AI jen delší věty
         val delsi = repliky.sumOf { r -> r.substringAfter(": ", r).trim().split(Regex("\\s+")).size } >= 6
         // [Fuki] hra má nahranou komunitní češtinu → AI vůbec ne (šetří kredit); co v tabulce není, přeloží Google
-        aiBezi = ai.zapnuto && !vseZTabulky && !Tabulka.maTabulkuHry() && (delsi || !AiPrekladac.usporne(this))
+        aiBezi = ai.zapnuto && !Tabulka.jenZHry() && !vseZTabulky && !Tabulka.maTabulkuHry() && (delsi || !AiPrekladac.usporne(this))
         // [Fuki] kdo mluví – podle výšky hlasu ve zvuku z Xboxu (jen nápověda pro AI)
         val hlas = if (naXboxu && HlasMluvciho.zapnuto(this) && System.currentTimeMillis() - HlasMluvciho.posledniData < 3000) HlasMluvciho.odhad() else null
         ai.hlasMluvciho = hlas?.first
@@ -1262,7 +1237,7 @@ class RemotePlayService : Service() {
             if (zbyva == 0 && !(rychle && selhalo)) hotovo(vysledky.filterNotNull().joinToString("\n"))
         }
         repliky.forEachIndexed { i, replika ->
-            val shoda = Regex("^([A-Z][A-Za-z0-9 .'-]{1,24}):\\s*(.+)$").find(replika)
+            val shoda = VyberTitulku.JMENO_A_VETA.find(replika)
             val jmeno = shoda?.groupValues?.get(1)
             val veta = shoda?.groupValues?.get(2) ?: replika
             val ok: (String) -> Unit = { preklad ->
@@ -1281,10 +1256,14 @@ class RemotePlayService : Service() {
     // ---------- jak dlouho nechat český titulek na obrazovce ----------
     private var ukazanoKdy = 0L
     private var ukazanaDelka = 0
-    private val schovatCesky = Runnable { ukaz("", 0) }
+    /** Na obrazovce svítí titulek z Googlu nebo AI. Vydrží i chvíli po zmizení anglického, proto nestačí [prectenoPosledne]. */
+    private var ukazanOnline = false
+    private val schovatCesky = Runnable { ukazanOnline = false; ukaz("", 0) }
+    private fun schovejHned() { ui.removeCallbacks(schovatCesky); ukazanoKdy = 0L; schovatCesky.run() }
 
-    private fun ukazCesky(cesky: String, box: FloatArray?, radku: Int, barvyJmen: IntArray) {
+    private fun ukazCesky(cesky: String, box: FloatArray?, radku: Int, barvyJmen: IntArray, online: Boolean) {
         ui.removeCallbacks(schovatCesky)
+        ukazanOnline = online
         if (ukazanoKdy == 0L || System.currentTimeMillis() - ukazanoKdy > 400) ukazanoKdy = System.currentTimeMillis()
         ukazanaDelka = cesky.length
         // pojistka, kdyby se nepoznalo zmizení anglického titulku: delší text vydrží déle
@@ -1303,7 +1282,7 @@ class RemotePlayService : Service() {
         val zbyva = ukazanoKdy + minDoba - System.currentTimeMillis()
         ui.removeCallbacks(schovatCesky)
         ukazanoKdy = 0L
-        if (zbyva <= 0) ukaz("", 0) else ui.postDelayed(schovatCesky, zbyva)
+        if (zbyva <= 0) schovatCesky.run() else ui.postDelayed(schovatCesky, zbyva)
     }
 
     /** Pás výřezu připravený ke čtení: [nahore] = kde ve výřezu začíná, [meritko] = zmenšení. */
@@ -1550,8 +1529,8 @@ class RemotePlayService : Service() {
      */
     private fun vypadaJakoVeta(text: String): Boolean {
         val prvni = text.lineSequence().first()
-        val maJmeno = Regex("^[A-Z][A-Za-z0-9 .'-]{1,24}:\\s*\\S").containsMatchIn(prvni)
-        val bezJmena = Regex("^[A-Z][A-Za-z0-9 .'-]{1,24}:\\s*(.+)$").find(prvni)?.groupValues?.get(1) ?: text
+        val maJmeno = VyberTitulku.JMENO_CELE.containsMatchIn(prvni)
+        val bezJmena = VyberTitulku.JMENO_CELE.find(prvni)?.groupValues?.get(1) ?: text
         val znakyMenu = text.count { it == '/' || it == '(' || it == '|' || it == '[' }
         if (znakyMenu >= 2) return false
         if (maJmeno) return true
@@ -1696,12 +1675,12 @@ class RemotePlayService : Service() {
     private var tipPosledni = ""
     private var tipPrazdnych = 0
 
-    private fun ctiTipXbox(f: org.webrtc.VideoFrame) {
+    private fun ctiTipXbox(f: org.webrtc.VideoFrame, cislo: Long) {
         val ted = System.currentTimeMillis()
         if ((tipCtu && ted - tipOd < 3000) || ted < tipDalsi || pozastaveno) return
         val i = f.buffer.toI420() ?: return
         try {
-            ctiTip(i.width, i.height) { x, y, w, h ->
+            ctiTip(cislo, i.width, i.height) { x, y, w, h ->
                 val px = IntArray(w * h)
                 for (r in 0 until h) for (c in 0 until w) {
                     val yy = (i.dataY.get((y + r) * i.strideY + x + c).toInt() and 255) - 16
@@ -1721,7 +1700,7 @@ class RemotePlayService : Service() {
      * Čte roh obrazu s tipy (vlastní čtečka; na TV jen jednou za 1,5 s, ať nebrzdí titulky).
      * Celý tip se přeloží jako jedna věta (tabulka hry ho obvykle zná) a ukáže se přes anglický.
      */
-    private fun ctiTip(sirka: Int, vyska: Int, precti: (Int, Int, Int, Int) -> IntArray) {
+    private fun ctiTip(cislo: Long, sirka: Int, vyska: Int, precti: (Int, Int, Int, Int) -> IntArray) {
         val ted = System.currentTimeMillis()
         if ((tipCtu && ted - tipOd < 3000) || ted < tipDalsi || pozastaveno) return
         tipDalsi = ted + if (telefon) 400 else 1200
@@ -1755,14 +1734,16 @@ class RemotePlayService : Service() {
             val text = blok.joinToString(" ") { it.first.trim() }.replace(Regex("\\s+"), " ").trim()
             val slov = text.split(" ").count { it.any(Char::isLetter) }
             // [Fuki] krátký úkol mise v rohu („Enter M's office“, „Meet Moneypenny“) – stačí 2 slova, když je to rozkaz
-            val ukol = slov in 2..4 && Ctecka.UKOL_GTA.containsMatchIn(text) && Ctecka.spatnychSlov(text) == 0
-            val tip = (slov >= 5 || ukol) && !Ctecka.jeNesmysl(text) && Ctecka.anglickeSlovo(text)
+            val tip = Ctecka.jeTip(text, slov) { Tabulka.maTabulkuHry() && Tabulka.najdi(it) != null }
             val box = if (tip) floatArrayOf(
                 o[0] + blok.minOf { it.second.left } / 2f / sirka,
                 o[1] + blok.minOf { it.second.top } / 2f / vyska,
                 o[0] + blok.maxOf { it.second.right } / 2f / sirka,
                 o[1] + blok.maxOf { it.second.bottom } / 2f / vyska) else null
-            ui.post { zpracujTip(if (tip) text else "", box, blok.size, roh) }
+            ui.post {
+                // snímek je ještě z předchozí hry → zapomenout i jeho otisk, ať se stejný obraz přečte znovu
+                if (cteni.plati(cislo)) zpracujTip(if (tip) text else "", box, blok.size, roh) else tipOtisk[roh] = 0L
+            }
         }, { tipCtu = false })
     }
 
@@ -1786,9 +1767,10 @@ class RemotePlayService : Service() {
         tipPosledni = text
         tipRohUkazany = roh
         zapis("[TIP: ${text.take(160)}]")
+        val verze = Tabulka.verze
         prekladac.preloz(text,
             hotovo = { preklad ->
-                if (tipPosledni != text) return@preloz
+                if (tipPosledni != text || verze != Tabulka.verze) return@preloz
                 val cesky = opravJmena(text, preklad)
                 zapis("  → TIP: $cesky")
                 ukazTip(cesky, box, radku)
@@ -1817,21 +1799,75 @@ class RemotePlayService : Service() {
     private var volbyCtenoKdy = 0L
     /** Hlavní vlákno: anglické volby → česky (ať se při přejíždění nepřekládá pořád dokola). */
     private val prekladyVoleb = HashMap<String, String>()
+
+    /**
+     * [Fuki] Změnila se hra, čeština nebo „Jen čeština hry“ → hotové překlady voleb, menu, dopisu a nápověd neplatí. Zahodit je,
+     * schovat, co z nich svítí, a přečíst znovu. Odpovědi, které teprve dorazí, se poznají podle [Tabulka.verze].
+     */
+    private fun zapomenPreklady() {
+        prekladyVoleb.clear()
+        if (volbyPosledni.isNotEmpty() || textPosledni.isNotEmpty()) Propojeni.Vysilac.nastavVolby(emptyList(), -1)
+        volbyPosledni = emptyList(); textPosledni = ""; textVRamecku.reset()
+        volbyOtisk = 0L; volbyCtenoKdy = 0L
+        if (tipPosledni.isNotEmpty()) ukazTip("", null, 0)
+        tipPosledni = ""; tipRohUkazany = -1; tipOtisk.fill(0L)
+        if (posledniNapoveda.isNotEmpty()) ukazNapovedu("", null)
+        posledniNapoveda = ""; bezNapovedy = 0
+        // Online titulek, který ještě svítí nebo čeká na přečtení nahlas, po zapnutí zákazu taky pryč
+        if (Tabulka.jenZHry() && ukazanOnline) { ui.removeCallbacks(hlasTed); schovejHned() }
+        prectiZnovu()
+    }
+    private val poZmeneHry: () -> Unit = { cteni.zneplatni(); ui.post { zapomenPreklady() } }
+
+    /**
+     * Změnila se čeština nebo zákaz → titulek, který je pořád na obrazovce, přečíst a přeložit znovu, i když už svítí hotový:
+     * stejná anglická věta teď může mít jiný překlad. Do té doby zůstane vidět ten dosavadní, nahlas se stejná věta neopakuje.
+     */
+    private fun prectiZnovu() {
+        if (prectenoPosledne.isEmpty()) return
+        prectenoPosledne = ""
+        posledniOtisk = null
+        spojeniVety.znovu()
+        hlasZnovu = true
+        // nový překlad to zruší; kdyby anglický titulek mezitím zmizel, konec by už nikdo nepohlídal
+        ui.removeCallbacks(schovatCesky)
+        ui.postDelayed(schovatCesky, 1500)
+    }
+
+    /**
+     * [Fuki] Hraje se jiná hra: nic z předchozí se nesmí ukázat, přečíst nahlas ani přilepit k první replice nové hry.
+     * Zapomenou se i texty a místa na obrazovce naučené z předchozí hry. Volat na hlavním vlákně.
+     */
+    private fun zacalaJinaHra() {
+        cteni.zneplatni()
+        ui.removeCallbacks(hlasTed)
+        spojeniVety.zapomen()
+        stabilitaTitulku.reset()
+        synchronized(nedavneRepliky) { nedavneRepliky.clear() }
+        statickeTexty.clear()
+        synchronized(dialogy) { dialogy.clear() }
+        synchronized(napovedy) { napovedy.clear() }
+        posledniOtisk = null
+        // i hotový překlad patří předchozí hře. Stejná anglická věta („Right.“) může být v nové hře přeložená jinak.
+        prectenoPosledne = ""
+        hlasZnovu = false
+        schovejHned()
+    }
     private var volbyPosledni: List<String> = emptyList()
     private var volbyVybrana = -1
     private var volbyPrazdneOd = 0L
 
     /** Volá se na vlákně GL u každého snímku, když je rámeček voleb zapnutý. */
-    private fun ctiVolby(gl: GlSnimac) = ctiVolby(gl.sirka, gl.vyska) { x, y, w, h -> gl.precti(x, y, w, h) }
+    private fun ctiVolby(gl: GlSnimac, cislo: Long) = ctiVolby(cislo, gl.sirka, gl.vyska) { x, y, w, h -> gl.precti(x, y, w, h) }
 
     /** Žlutý rámeček u Xboxu: barvy oblasti ze snímku WebRTC (I420 → RGB). */
-    private fun ctiVolbyXbox(f: org.webrtc.VideoFrame) {
+    private fun ctiVolbyXbox(f: org.webrtc.VideoFrame, cislo: Long) {
         val ted = System.currentTimeMillis()
         if (volbyCtu && ted - volbyOd < 3000) return
         if (ted < volbyDalsi || pozastaveno) return
         val i = f.buffer.toI420() ?: return
         try {
-            ctiVolby(i.width, i.height) { x, y, w, h ->
+            ctiVolby(cislo, i.width, i.height) { x, y, w, h ->
                 val px = IntArray(w * h)
                 for (r in 0 until h) for (c in 0 until w) {
                     val yy = (i.dataY.get((y + r) * i.strideY + x + c).toInt() and 255) - 16
@@ -1847,7 +1883,7 @@ class RemotePlayService : Service() {
         } finally { i.release() }
     }
 
-    private fun ctiVolby(sirka: Int, vyska: Int, precti: (Int, Int, Int, Int) -> IntArray) {
+    private fun ctiVolby(cislo: Long, sirka: Int, vyska: Int, precti: (Int, Int, Int, Int) -> IntArray) {
         val ted = System.currentTimeMillis()
         if (volbyCtu && ted - volbyOd < 3000) return
         if (ted < volbyDalsi || pozastaveno) return
@@ -1875,6 +1911,7 @@ class RemotePlayService : Service() {
             val boxy = radky.map { val r = it.second; android.graphics.Rect(r.left / 2, r.top / 2, r.right / 2, r.bottom / 2) }
             val vybrana = runCatching { zvyraznena(boxy, barvy, w, h) }.getOrDefault(-1)
             ui.post {
+                if (!cteni.plati(cislo)) { volbyOtisk = 0L; return@post } // snímek je ještě z předchozí hry
                 when {
                     Volby.rezimText -> zpracujText(radky.map { it.first }, otiskTextu)
                     Volby.rezimMenu -> zpracujMenu(radky.map { it.first })
@@ -1931,7 +1968,7 @@ class RemotePlayService : Service() {
 
     private fun zpracujText(radky: List<String>, otiskObrazu: String?) {
         // [z PlayCaption 0.22] víceřádkový text se neztrácí ani nebliká: změnu potvrzuje druhé čtení / otisk obrazu
-        val vstup = if (Ctecka.jeNesmysl(TextVRamecku.spoj(radky))) emptyList() else radky
+        val vstup = if (Ctecka.jeNesmyslDlouhy(TextVRamecku.spoj(radky))) emptyList() else radky
         val text = textVRamecku.zpracuj(vstup, Volby.zapnuto && Volby.rezimText, System.currentTimeMillis(), otiskObrazu) ?: return
         if (text.isEmpty()) {
             textPosledni = ""
@@ -1946,12 +1983,18 @@ class RemotePlayService : Service() {
         prekladyVoleb[text]?.let { Propojeni.Vysilac.nastavVolby(listOf(it), Volby.VYBRANA_TEXT); return }
         if (prekladyVoleb.size > 300) prekladyVoleb.clear()
         prekladac.nastavJazyk(nast.jazykNeboCs)
+        val verze = Tabulka.verze
         prekladac.preloz(text, { cesky ->
             ui.post {
+                if (verze != Tabulka.verze) return@post
                 prekladyVoleb[text] = cesky
                 if (textPosledni == text) Propojeni.Vysilac.nastavVolby(listOf(cesky), Volby.VYBRANA_TEXT)
             }
-        }, { e -> zapis("[text: chyba překladu $e]") })
+        }, { e ->
+            zapis("[text: chyba překladu $e]")
+            // bez překladu nenechat na projektoru viset předchozí dopis
+            ui.post { if (verze == Tabulka.verze && textPosledni == text) Propojeni.Vysilac.nastavVolby(emptyList(), -1) }
+        })
     }
 
     /**
@@ -1991,16 +2034,18 @@ class RemotePlayService : Service() {
         if (novy) zapis("[menu: ${radky.joinToString(" | ").take(200)}]")
         prekladac.nastavJazyk(nast.jazykNeboCs)
         var zbyva = chybi.size
+        val verze = Tabulka.verze
         for (r in chybi) {
             prekladac.preloz(r, { cesky ->
                 ui.post {
+                    if (verze != Tabulka.verze) return@post
                     var opraveno = opravJmena(r, cesky)
                     if (r.firstOrNull()?.isUpperCase() == true) opraveno = opraveno.replaceFirstChar { it.uppercaseChar() }
                     prekladyVoleb[r] = opraveno
                     if (--zbyva == 0) posli()
                 }
             }, {
-                ui.post { if (--zbyva == 0) posli() }
+                ui.post { if (verze == Tabulka.verze && --zbyva == 0) posli() }
             })
         }
     }
@@ -2046,9 +2091,11 @@ class RemotePlayService : Service() {
         if (novy) zapis("[volby: ${volby.joinToString(" | ")}]")
         prekladac.nastavJazyk(nast.jazykNeboCs)
         var zbyva = chybi.size
+        val verze = Tabulka.verze
         for (v in chybi) {
             prekladac.preloz(v, { cesky ->
                 ui.post {
+                    if (verze != Tabulka.verze) return@post
                     // jména postav nepřekládat ("Dutch" ≠ "holandština") – stejně jako u titulků
                     var opraveno = opravJmena(v, cesky)
                     if (v.firstOrNull()?.isUpperCase() == true) opraveno = opraveno.replaceFirstChar { it.uppercaseChar() }
@@ -2056,7 +2103,7 @@ class RemotePlayService : Service() {
                     if (--zbyva == 0) posli()
                 }
             }, {
-                ui.post { if (--zbyva == 0) posli() }
+                ui.post { if (verze == Tabulka.verze && --zbyva == 0) posli() }
             })
         }
     }
@@ -2153,27 +2200,36 @@ class RemotePlayService : Service() {
 
     /** [Fuki] Co se hraje na Xboxu – každou minutu; při změně hry tabulka a profil pro AI. */
     @Volatile private var chybaHry = false
+    /** Odpověď na starší dotaz (před „Změnil jsem hru“) nesmí vrátit předchozí hru. */
+    private var dotazNaHru = 0
     private val sledovaniHry: Runnable = object : Runnable {
         override fun run() {
             if (!aktivni || !naXboxu) return
             val ctx = this@RemotePlayService
+            val dotaz = ++dotazNaHru
             Thread {
                 val nazev = runCatching { XboxUcet.hraNaXboxu(ctx) }
                     .onFailure { if (!chybaHry) { chybaHry = true; ui.post { zapis("[Xbox: nevím, co se hraje – ${it.message?.take(80)}]") } } }
                     .getOrNull()
                 if (nazev != null) chybaHry = false
                 ui.post {
-                    if (nazev == null || nazev == hraNaXboxu) return@post
+                    if (nazev == null || dotaz != dotazNaHru) return@post
+                    val jina = nazev != hraNaXboxu
                     hraNaXboxu = nazev
-                    zapis("[Xbox: hraje se $nazev]")
+                    if (jina) zapis("[Xbox: hraje se $nazev]")
+                    // Vždycky, i se zákazem AI nebo s nahranou češtinou: co AI ví o předchozí hře, už neplatí
+                    if (ai.novaHra(nazev)) zacalaJinaHra()
+                    // Předat i během načítání češtin: název si zapamatují a po načtení se podle něj vybere. Bez shody
+                    // zůstanou v používání všechny (Xbox může hlásit jinou hru, než se hraje).
+                    val t = Tabulka.nastavHru(nazev)
+                    // „Jen čeština hry“ se mohla mezitím vypnout: profil se do té doby nezjišťoval
+                    if (ai.zapnuto && !Tabulka.maTabulkuHry()) ai.zjistiProfil(nast.jazykNeboCs)
+                    if (!jina) return@post
                     if (Tabulka.pocet > 0) {
-                        val t = Tabulka.nastavHru(nazev)
-                        // [Fuki] bez shody nechat všechny tabulky (Xbox může hlásit jinou hru, než se hraje)
-                        if (t == null) Tabulka.vsechny()
                         zapis(if (t != null) "[tabulka pro tuto hru: $t]" else "[pro tuto hru tabulka není – používám všechny]")
                     }
                     if (Tabulka.maTabulkuHry()) zapis("[AI vypnutá – hra má nahranou češtinu, zbytek přeloží Google]")
-                    else if (ai.zapnuto) ai.znamaHra(nazev, nast.jazykNeboCs)
+                    else if (Tabulka.jenZHry()) zapis("[k téhle hře čeština není a je zapnuté Jen čeština hry – online se nic nepřekládá]")
                 }
             }.apply { isDaemon = true; name = "hra-xbox" }.start()
             ui.postDelayed(this, 300_000)
@@ -2185,8 +2241,10 @@ class RemotePlayService : Service() {
     private var hlasCislo = -1L
     private var hlasMluveno = -1L
     private var hlasText = ""
+    /** Titulek se čte znovu kvůli změně češtiny: když vyjde stejně, neříkat ho podruhé. */
+    private var hlasZnovu = false
     private val hlasTed = Runnable {
-        if (hlasCislo <= hlasMluveno) return@Runnable
+        if (hlasCislo <= hlasMluveno || !cteni.plati(hlasCislo)) return@Runnable
         hlasMluveno = hlasCislo
         val r = Hlas.rychlost(this)
         // telefon posílá titulky do TV a hlas má být z televize → přečte televize
@@ -2202,6 +2260,9 @@ class RemotePlayService : Service() {
         if (!Hlas.zapnuto(this) || text.isBlank()) return
         if (cislo < hlasCislo || cislo <= hlasMluveno) return
         if (cislo == hlasCislo && !zAi) return
+        val opakovany = hlasZnovu && hlasMluveno == hlasCislo && text == hlasText
+        hlasZnovu = false
+        if (opakovany) { hlasCislo = cislo; hlasMluveno = cislo; return }
         hlasCislo = cislo
         hlasText = text
         ui.removeCallbacks(hlasTed)
@@ -2254,9 +2315,11 @@ class RemotePlayService : Service() {
     /** [Fuki] Tlačítko „Změnil jsem hru“: zapomenout starou hru a hned se zeptat Xboxu na novou. */
     private fun zmenaHry() {
         zapis("[změna hry – zjišťuji novou]")
+        dotazNaHru++ // odpověď na dřívější dotaz, která je ještě na cestě, už neplatí
         hraNaXboxu = ""
         Tabulka.vsechny()
         ai.zapomenHru()
+        zacalaJinaHra()
         if (aktivni && naXboxu) { ui.removeCallbacks(sledovaniHry); ui.post(sledovaniHry) }
     }
 
@@ -2309,9 +2372,11 @@ class RemotePlayService : Service() {
 
     /** Snímek z Xboxu (vlákno dekodéru WebRTC): vyříznout oblast titulků a číst na vlákně služby. */
     private fun snimekXbox(f: org.webrtc.VideoFrame) {
+        val cislo = cteni.dalsi()
+        stranka.vyrid { celySnimek(f) }?.let { e -> ui.post { zapis("[CHYBA stránka, snímek: ${e.message}]") } }
         // žlutý rámeček (volby, menu) – vlastní čtečka, titulky nijak nebrzdí
-        if (Volby.zapnuto) runCatching { ctiVolbyXbox(f) }.onFailure { e -> ui.post { zapis("[CHYBA volby Xbox: ${e.message}]") } }
-        if (nast.napovedy) runCatching { ctiTipXbox(f) }
+        if (Volby.zapnuto) runCatching { ctiVolbyXbox(f, cislo) }.onFailure { e -> ui.post { zapis("[CHYBA volby Xbox: ${e.message}]") } }
+        if (nast.napovedy) runCatching { ctiTipXbox(f, cislo) }
         try {
             val volna = volnaCteckaProSnimek() ?: return
             obsazeno[volna].set(true)
@@ -2319,9 +2384,20 @@ class RemotePlayService : Service() {
             val w = f.rotatedWidth.toFloat(); val h = f.rotatedHeight.toFloat()
             val v = try { vyrezZI420(f) } catch (e: Throwable) { obsazeno[volna].set(false); throw e }
             bg.post {
-                try { zpracuj(volna, w, h) { v } } catch (e: Throwable) { chybaObrazu(e) }
+                try { zpracuj(volna, cislo, w, h) { v } } catch (e: Throwable) { chybaObrazu(e) }
             }
         } catch (e: Throwable) { chybaObrazu(e) }
+    }
+
+    /** [Fuki] Jas celého snímku pro přeloženou stránku. Na vlákně dekodéru se jen zkopíruje, čte se jinde. */
+    private fun celySnimek(f: org.webrtc.VideoFrame): Snimek {
+        val i = f.buffer.toI420() ?: error("snímek nejde převést")
+        try {
+            val jas = ByteArray(i.width * i.height)
+            val y = i.dataY.duplicate()
+            for (r in 0 until i.height) { y.position(r * i.strideY); y.get(jas, r * i.width, i.width) }
+            return Snimek(jas, i.width, i.height)
+        } finally { i.release() }
     }
 
     @Volatile private var pametZapsano = false
@@ -2536,6 +2612,7 @@ class RemotePlayService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        if (Tabulka.priZmene === poZmeneHry) Tabulka.priZmene = null
         drzWifi(false)
         automat = false
         aktivni = false
@@ -2652,6 +2729,8 @@ class RemotePlayService : Service() {
         @Volatile var hraNaXboxu = ""
         /** [Fuki] Zpráva o češtině hry z profilu AI (pro Úpravy v telefonu). */
         @Volatile var cestinaHry = ""
+        /** [Fuki] Objednávka celého snímku hry pro přeloženou stránku. */
+        val stranka = ObjednavkaSnimku()
         const val ACTION_HRA = "cz.titulky.tv.REMOTE_HRA"
         /** [Fuki] Hráč změnil hru (tlačítko v aplikaci). */
         fun zmenaHry(c: android.content.Context) {

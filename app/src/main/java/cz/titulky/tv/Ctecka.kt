@@ -87,6 +87,18 @@ class Ctecka {
             .addOnFailureListener { chyba(it.message ?: "Neznámá chyba") }
     }
 
+    /** [Fuki] Celý obrázek pro přeloženou stránku: řádky s polohou, slité sloupce rozdělené podle mezer mezi slovy. */
+    internal fun prectiStranku(obraz: Bitmap, hotovo: (List<OcrKus>) -> Unit, chyba: (String) -> Unit) {
+        recognizer.process(InputImage.fromBitmap(obraz, 0))
+            .addOnSuccessListener { vysledek ->
+                hotovo(vysledek.textBlocks.flatMapIndexed { blok, b -> b.lines.flatMap { l ->
+                    val slova = l.elements.mapNotNull { e -> e.boundingBox?.let { OcrKus(e.text, it.left, it.top, it.right, it.bottom, blok) } }
+                    Stranka.rozdelRadek(slova)
+                } })
+            }
+            .addOnFailureListener { chyba(it.message ?: "Neznámá chyba") }
+    }
+
     /**
      * Výsledek čtení titulku: jednotlivé repliky (např. "Lucia: …", "Jason: …"),
      * kde přesně na obrázku byly a kolik měly řádků.
@@ -455,7 +467,8 @@ class Ctecka {
 
         /** Vypadá slovo jako nesmysl ze špatného čtení? ("tvgr", "lhvehite", "MuH", "vQur") */
         fun spatneSlovo(slovo: String): Boolean {
-            val w = slovo.trim('\'', '-')
+            // přivlastnění není součást slova („M's office“)
+            val w = slovo.trim('\'', '-').removeSuffix("'s")
             if (w.length < 2) return false
             // zkratky velkými písmeny ("HQ", "NATO", "RPG") jsou v pořádku
             if (w.length <= 5 && w.all { it.isUpperCase() }) return false
@@ -484,6 +497,18 @@ class Ctecka {
             return spatne >= 3 || spatne * 3 >= slova.size
         }
 
+        /**
+         * [Fuki] Je text v rohu tip nebo krátký úkol mise? „Meet Moneypenny“ nemá žádné z běžných anglických slov,
+         * u úkolu proto stačí, že ho zná čeština hry ([veHre]).
+         */
+        fun jeTip(text: String, slov: Int, veHre: (String) -> Boolean): Boolean {
+            val ukol = slov in 2..4 && UKOL_GTA.containsMatchIn(text) && spatnychSlov(text) == 0
+            return (slov >= 5 || ukol) && !jeNesmysl(text) && (anglickeSlovo(text) || (ukol && veHre(text)))
+        }
+
+        /** [Fuki] Dopis nebo kniha: pár překlepů ve stovce slov nevadí, rozhoduje jen podíl zkomolených slov. */
+        fun jeNesmyslDlouhy(text: String): Boolean = slovaTextu(text).let { s -> s.isNotEmpty() && s.count { spatneSlovo(it) } * 3 >= s.size }
+
         /** Kolik slov v textu vypadá zkomoleně (0 = text je čistý). */
         fun spatnychSlov(text: String) = slovaTextu(text).count { spatneSlovo(it) }
 
@@ -502,6 +527,6 @@ class Ctecka {
                 "|[\u24E7\u24C4\u25B3\u25A1\u2715\u25CB\u24CE\u24CF]"
         )
         /** Totéž, ale vrátí text za jménem (skupina 1). */
-        val JMENO_CELE = Regex("^[A-Z][A-Za-z0-9 .'-]{1,24}:\\s*(.+)$")
+        val JMENO_CELE = VyberTitulku.JMENO_CELE
     }
 }

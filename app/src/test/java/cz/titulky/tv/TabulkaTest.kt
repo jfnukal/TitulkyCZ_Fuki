@@ -12,6 +12,11 @@ import java.io.File
 class TabulkaTest {
     companion object {
         private lateinit var soubor: String
+        /** Dopis nad 300 písmen: titulky ho v tabulce nemají, přeložená stránka ano. */
+        private const val DOPIS = "My dear son, by the time you read this letter I will be far beyond the mountains. The old mill belongs to you now, " +
+            "and so does everything that lies hidden under its floor. Do not trust the miller, do not trust the priest, and above all do not trust " +
+            "the man who brings you this letter. Burn it when you have finished reading and never speak of it to anyone, not even to your sister. " +
+            "I have made many mistakes in my life, but leaving you this house is not one of them."
 
         @BeforeClass @JvmStatic fun nacti() {
             val f = File.createTempFile("zkouska", ".tsv")
@@ -33,6 +38,8 @@ class TabulkaTest {
                 "Keep moving now.\tNezastavujte.",
                 "Stay together.\tDržte se u sebe.",
                 "THEIA has mapped the scenario in great detail, allowing us to recreate or reconfigure the mission parameters as we see fit.\tTHEIA zmapovala scénář do nejmenších detailů, což nám umožňuje znovu vytvořit nebo přenastavit parametry mise, jak uznáme za vhodné.",
+                "$DOPIS\tDopis od otce.",
+                "$DOPIS But then he crossed out every single word of it and burned the page in the fire.\tDopis s dovětkem.",
                 "We need to get out of here. Follow me and stay close.\tMusíme odsud zmizet. Pojďte za mnou a držte se blízko.",
             ).joinToString("\n"))
             Tabulka.nactiSoubor(f)
@@ -99,7 +106,54 @@ class TabulkaTest {
         } finally { Tabulka.volba = Tabulka.AUTO }
     }
 
+    @Test fun dlouhyDopisJenProStranku() {
+        assertNull("titulky dlouhé záznamy nehledají", Tabulka.najdi(DOPIS))
+        assertEquals("Dopis od otce.", Tabulka.najdiNaStrance(DOPIS))
+        // Čtení z obrazu: pár zkomolených slov.
+        val spatne = DOPIS.replace("mountains", "mountalns").replace("belongs", "be1ongs").replace("priest", "pr1est").replace("Burn it", "Bum it").replace("floor", "f1oor")
+        assertEquals("Dopis od otce.", Tabulka.najdiNaStrance(spatne))
+        assertEquals("Dopis s dovětkem.", Tabulka.najdiNaStrance("$DOPIS But then he crossed out every single word of it and burned the page in the fire."))
+        assertNull("půlka dopisu", Tabulka.najdiNaStrance(DOPIS.take(DOPIS.length / 2)))
+        assertNull(Tabulka.najdiNaStrance("A completely different text about ships, storms and the price of salted fish. ".repeat(6)))
+        // Krátké texty jako u titulků.
+        assertEquals("Pokračovat", Tabulka.najdiNaStrance("Resume")); assertEquals("To zní správně.", Tabulka.najdiNaStrance("Sounds abot Tight"))
+    }
+
     /** Mluví dva naráz a jedna replika v češtině hry není. */
+    /** „Jen čeština hry“ zakazuje online i u nepoznané hry. Přednost má jen výslovné „Nepoužívat – překládá AI a Google“. */
+    @Test fun jenCestinaHryPlatiVzdycky() {
+        try {
+            assertFalse(Tabulka.jenZHry())
+            Tabulka.jenTabulka = true
+            assertFalse("hra není poznaná", Tabulka.maTabulkuHry()); assertTrue(Tabulka.jenZHry())
+            Tabulka.volba = soubor; assertTrue(Tabulka.jenZHry())
+        } finally { Tabulka.volba = Tabulka.AUTO; Tabulka.jenTabulka = false }
+    }
+
+    /** Od Codexu: „Nepoužívat – překládá AI a Google“ a „bez Googlu a AI“ šly mít naráz a zaškrtnutý zákaz neplatil. */
+    @Test fun protichudneVolbySeVylucuji() {
+        try {
+            Tabulka.zvolCestinu(Tabulka.VYPNUTO); Tabulka.zvolJenCestinu(true)
+            assertTrue(Tabulka.jenZHry()); assertEquals(Tabulka.AUTO, Tabulka.volba)
+            Tabulka.zvolCestinu(Tabulka.VYPNUTO)
+            assertFalse(Tabulka.jenTabulka); assertFalse(Tabulka.jenZHry()); assertEquals(Tabulka.VYPNUTO, Tabulka.volba)
+            // Ručně vybraná čeština se zákazem jde dohromady a jeho vypnutí ji nezmění.
+            Tabulka.zvolCestinu(soubor); Tabulka.zvolJenCestinu(true); assertEquals(soubor, Tabulka.volba)
+            Tabulka.zvolJenCestinu(false); assertEquals(soubor, Tabulka.volba)
+            // Uložené z fuki58: obojí naráz. Platí zákaz, který je vidět zaškrtnutý.
+            Tabulka.obnovVolby(Tabulka.VYPNUTO, true); assertTrue(Tabulka.jenZHry()); assertEquals(Tabulka.AUTO, Tabulka.volba)
+            Tabulka.obnovVolby(Tabulka.VYPNUTO, false); assertFalse(Tabulka.jenZHry()); assertEquals(Tabulka.VYPNUTO, Tabulka.volba)
+        } finally { Tabulka.zvolCestinu(Tabulka.AUTO); Tabulka.zvolJenCestinu(false) }
+    }
+
+    @Test fun jednopismennaJmena() {
+        try {
+            Tabulka.volba = soubor
+            for (v in listOf("M: No!", "Q: No!")) assertTrue(v, Tabulka.znamaVeta(v))
+            assertFalse("tlačítko ovladače", Tabulka.znamaVeta("A: No!"))
+        } finally { Tabulka.volba = Tabulka.AUTO }
+    }
+
     @Test fun jenNalezeneRepliky() {
         assertEquals(listOf(0), Tabulka.nalezene(listOf("Bond: Sounds good.", "M: This line is not there at all.")))
         assertEquals(listOf(0, 1), Tabulka.nalezene(listOf("Sounds good.", "Bond: Right.")))

@@ -7,7 +7,8 @@ internal class StabilitaTextu {
     private var posledniOtisk: String? = null
     private var posledniRadky = 0
 
-    @Synchronized fun prijmi(text: String, otiskObrazu: String? = null, radku: Int = 1): Boolean {
+    /** [znamy] = text přesně sedí s češtinou hry („Oh no!“ a po něm nový titulek „No!“). */
+    @Synchronized fun prijmi(text: String, otiskObrazu: String? = null, radku: Int = 1, znamy: Boolean = false): Boolean {
         val slova = SLOVA.findAll(text.lowercase()).map { it.value }.toList()
         if (slova == posledni) {
             podezrely = null
@@ -23,9 +24,12 @@ internal class StabilitaTextu {
             podezrely = null
             return false
         }
+        // [Fuki] Známá věta na změněném obrazu je nový titulek, ne zkrácení předchozího. Když ale ubyl řádek, mohla ho čtečka
+        // vynechat a zbylá replika je v češtině hry taky → dál platí druhé čtení.
+        val novaVeta = znamy && radku >= posledniRadky && otiskObrazu != null && posledniOtisk != null && otiskObrazu != posledniOtisk
         val dopisujeSe = posledni.isNotEmpty() && doplneno(text, posledni.joinToString(" ")) &&
             text.trimEnd().lastOrNull() !in setOf('.', '!', '?', '…', '"', '\'')
-        if ((zkraceny || dopisujeSe) && podezrely != slova) { podezrely = slova; return false }
+        if (((zkraceny && !novaVeta) || dopisujeSe) && podezrely != slova) { podezrely = slova; return false }
         posledni = slova
         posledniOtisk = otiskObrazu
         posledniRadky = radku

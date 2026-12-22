@@ -95,7 +95,7 @@ object Propojeni {
         @Volatile var posledniZprava = 0L
             private set
         private val poradiZprav = PoradiZprav()
-        private var posledniCisloVoleb = -1L
+        private val poradiVoleb = PoradiZprav()
         // převzetí spárování telefonem
         private var kodSparovani: String? = null
         private var kodPlatiDo = 0L
@@ -205,8 +205,8 @@ object Propojeni {
                         if (casti.size >= 9 && casti[0] == VOLBY) {
                             posledniZprava = System.currentTimeMillis()
                             val c = casti[1].toLongOrNull() ?: continue
-                            if (c == posledniCisloVoleb) continue
-                            posledniCisloVoleb = c
+                            // opožděná starší kopie by vrátila nabídku nebo dopis, který už zmizel
+                            if (!poradiVoleb.nova(c, android.os.SystemClock.elapsedRealtime())) continue
                             runCatching {
                                 val oblast = floatArrayOf(casti[3].toFloat(), casti[4].toFloat(), casti[5].toFloat(), casti[6].toFloat())
                                 val text = odEscapuj(casti[8])
@@ -384,13 +384,13 @@ object Propojeni {
 
         fun nastavTrvaleOblast(ano: Boolean) {
             synchronized(zamek) { trvaleOblast = ano; cisloVoleb++ }
-            posliData(zpravaVoleb())
+            posliVolby()
         }
 
         /** Prst puštěn → rámeček voleb na televizi hned schovat (když není "ukazovat pořád"). */
         fun konecOblasti() {
             synchronized(zamek) { volbyUpravaDo = 0L; cisloVoleb++ }
-            posliData(zpravaVoleb())
+            posliVolby()
         }
 
         /** Prst puštěn → zelený rámeček a ukázkový text na televizi hned schovat. */
@@ -411,7 +411,7 @@ object Propojeni {
                 volbyText = t; vybrana = vyb
                 cisloVoleb++
             }
-            posliData(zpravaVoleb())
+            posliVolby()
         }
 
         /** Uživatel posouvá / mění rámeček voleb → televize ho 15 s ukazuje (žlutý šrafovaný). */
@@ -421,7 +421,7 @@ object Propojeni {
                 volbyUpravaDo = if (ukazat) System.currentTimeMillis() + 8_000 else 0L
                 cisloVoleb++
             }
-            posliData(zpravaVoleb())
+            posliVolby()
         }
 
         private fun zpravaVoleb(): ByteArray = synchronized(zamek) {
@@ -524,6 +524,12 @@ object Propojeni {
             val (c, data) = synchronized(zamek) { cislo to zprava() }
             // [Fuki] druhá kopie jen dokud je to poslední titulek; jinak by televize na chvíli vrátila starou větu
             posliData(data) { c == cislo }
+        }
+
+        /** Nabídka, dopis nebo menu: druhá kopie taky jen dokud platí. */
+        private fun posliVolby() {
+            val (c, data) = synchronized(zamek) { cisloVoleb to zpravaVoleb() }
+            posliData(data) { c == cisloVoleb }
         }
 
         private fun posliData(data: ByteArray, plati: () -> Boolean = { true }) {

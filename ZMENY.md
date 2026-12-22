@@ -4,6 +4,19 @@
 Od verze 0.10 se vyvíjí jen jedna aplikace (dřívější NextGen, větev `master`) – umí „Jen televize“ i „S telefonem“.
 Při každé nové verzi se zvýší číslo v `app/build.gradle.kts` (versionCode + versionName) a sem se dopíše, co je nového.
 
+## 0.20.1-fuki59
+- **Přeložit stránku.** Nové tlačítko v telefonu pro knihu, dopis, deník, nápovědu nebo menu. Přečte se celá obrazovka hry a čeština se ukáže v telefonu jako stránka k posouvání. Na projektoru se nic nemění a titulky běží dál. U dvoustrany jde vybrat Celá / Vlevo / Vpravo. Klepnutím na odstavec se ukáže originál.
+- **Dlouhé texty v češtině hry.** Záznamy nad 300 písmen se dřív z nahrané češtiny vůbec nenačetly. Přeložená stránka v nich teď hledá, i s chybami čtení. Co v češtině není, přeloží se online a označí. S „Jen čeština hry“ zůstane anglicky a nic se neposílá.
+- **Krátké úkoly v rohu** („Meet Moneypenny“) se ukážou, když je zná čeština hry. Dřív je zahodil filtr, protože v nich není žádné běžné anglické slovo.
+- **Dopis v rámečku** se nezahodí kvůli třem špatně přečteným slovům. Když se dopis nepodaří přeložit, nezůstane na projektoru viset ten předchozí.
+
+- **„Jen čeština hry“ platí vždycky.** Když aplikace hru nepoznala nebo k ní čeština nebyla, posílala titulky do Googlu a AI i se zapnutou volbou. Teď ne, ani text, který už čekal ve frontě, a karta Hraje se řekne proč. S volbou „Nepoužívat – překládá AI a Google“ se vylučují: zapnutí jedné vypne druhou.
+- **Čeština se vybere i tehdy, když Xbox ohlásí hru dřív, než se načte.** Vybere se znovu i po přejmenování češtiny.
+- **M a Q z Bonda** jsou mluvčí jako ostatní. Dřív se jejich replika přilepila k předchozí.
+- **Po změně hry začíná AI s čistým stolem.** Postavy, pojmy a poslední věty z předchozí hry zapomene, i když je zrovna vypnutá. Opožděná odpověď na starou hru už nepřepne češtinu. Titulek z předchozí hry hned zmizí, neukáže se ani nepřečte nahlas opožděně a první věta nové hry se k němu nepřilepí.
+- **Karta „Hraje se“ nezůstane viset na „Zjišťuji…“**, když se AI na češtinu hry nedoptá. Zkusí to znovu za pár minut.
+- **Rozdělaná věta nepřeskočí do jiné hry**, krátká známá věta („Oh no!“ a hned „No!“) nečeká na druhé čtení a zmizelá nabídka nebo dopis se na projektor nevrátí. Po změně hry nebo češtiny se nabídky, menu, dopisy a tipy přeloží znovu.
+
 ## 0.20.1-fuki58
 - **Co přesně sedí s češtinou hry, se ukáže.** Krátké „No!“ a „Go!“ se dřív zahodily jako prázdné čtení a „Get down.“ jako úkol mise. Taková věta už ani nečeká na ostřejší snímek.
 - **Dvě skoro stejné věty za sebou** („Thanks, mate.“ a hned „Thanks, Kate.“) se poznají jako dvě, když jsou obě v češtině hry.

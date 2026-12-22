@@ -32,6 +32,9 @@ object Tabulka {
         val kratkeZacatek = HashMap<String, MutableList<String>>()
         val kratkeKonec = HashMap<String, MutableList<String>>()
         val trojice = Trojice()
+        /** [Fuki] Dopisy, deník a knihy nad [MAX_VETA] znaků. Jen pro přeloženou stránku, titulky v nich nehledají. */
+        val dlouhe = HashMap<String, String>()
+        val dlouheTrojice = Trojice()
     }
 
     private val indexy = CopyOnWriteArrayList<Index>()
@@ -53,9 +56,12 @@ object Tabulka {
     private const val KUS_KRATKY = 3
     /** Část věty (rozdělená replika) musí být aspoň takhle dlouhá, ať je jednoznačná. */
     private const val MIN_PRO_CAST = 20
+    /** [Fuki] Nejdelší věta pro titulky a nejdelší záznam pro přeloženou stránku (písmena a číslice). */
+    private const val MAX_VETA = 300
+    private const val MAX_STRANKA = 8_000
 
     /** [Fuki] Věta, ze které hra právě ukazuje kousky: další kousek se hledá nejdřív v ní. */
-    private class Rozdelana(val en: String, val cs: String, val kdy: Long)
+    private class Rozdelana(val ix: Index, val en: String, val cs: String, val kdy: Long)
     @Volatile private var rozdelana: Rozdelana? = null
     private const val ROZDELANA_MS = 20_000L
     /** Kousek uvnitř rozdělané věty smí být kratší než samostatně hledaný začátek nebo konec. */
@@ -86,9 +92,47 @@ object Tabulka {
     /** Co si člověk vybral: [AUTO], [VYPNUTO], nebo název souboru jedné češtiny. */
     @Volatile var volba: String = AUTO
         internal set
-    /** Ukazovat jen to, co je v češtině hry. Google, AI ani překladač v zařízení se nevolají. */
+    /** Zaškrtnuté „Jen čeština hry – bez Googlu a AI“. Kdo se podle toho rozhoduje, ptá se [jenZHry]. */
     @Volatile var jenTabulka = false
         internal set
+    /**
+     * Ukazovat jen to, co je v češtině hry: Google, AI ani překladač v zařízení se nevolají. Platí i u nepoznané hry a hry
+     * bez češtiny. S „Nepoužívat – překládá AI a Google“ se to vylučuje, viz [zvolCestinu] a [zvolJenCestinu].
+     */
+    fun jenZHry(): Boolean = jenTabulka
+
+    /** Roste s každou změnou, po které může mít stejný text jiný překlad (hra, čeština, „Jen čeština hry“). */
+    @Volatile var verze = 0
+        private set
+    /** Zavolá se po změně [verze], na libovolném vlákně: kdo drží hotové překlady, má je zahodit. */
+    @Volatile var priZmene: (() -> Unit)? = null
+    private var posledniStav: Pair<List<Index>, Boolean>? = null
+
+    @Synchronized private fun zmena(vzdy: Boolean = false) {
+        val stav = pouzivane() to jenZHry()
+        if (!vzdy && stav == posledniStav) return
+        posledniStav = stav
+        verze++
+        priZmene?.invoke()
+    }
+
+    /** Výběr češtiny. „Nepoužívat – překládá AI a Google“ zruší zákaz „bez Googlu a AI“, obojí naráz nedává smysl. */
+    internal fun zvolCestinu(v: String) {
+        if (v != volba) rozdelana = null
+        volba = v
+        if (v == VYPNUTO) jenTabulka = false
+        zmena()
+    }
+
+    /** „Jen čeština hry – bez Googlu a AI“. Zapnutí zruší „Nepoužívat“: čeština se zase vybírá podle hry. */
+    internal fun zvolJenCestinu(ano: Boolean) {
+        jenTabulka = ano
+        if (ano && volba == VYPNUTO) { volba = AUTO; rozdelana = null }
+        zmena()
+    }
+
+    /** Uložené volby. Starší verze uměly uložit obě protichůdné naráz: platí zákaz, ten je v aplikaci vidět zaškrtnutý. */
+    internal fun obnovVolby(ulozena: String, jen: Boolean) { zvolCestinu(ulozena); zvolJenCestinu(jen) }
     /** Vlastní názvy češtin (soubor → název). */
     @Volatile private var jmena: Map<String, String> = emptyMap()
     /** Naposledy poznaná hra: po (znovu)načtení tabulek se podle ní vybere znovu. */
@@ -103,19 +147,23 @@ object Tabulka {
     /** Načte uložený výběr a názvy. Volat při startu, před [nacti]. */
     fun nactiVolby(c: Context) {
         val p = pamet(c)
-        volba = p.getString("volba", AUTO) ?: AUTO
-        jenTabulka = p.getBoolean("jenTabulka", false)
+        obnovVolby(p.getString("volba", AUTO) ?: AUTO, p.getBoolean("jenTabulka", false))
         jmena = p.all.filter { it.key.startsWith("jmeno.") && it.value is String }.map { it.key.removePrefix("jmeno.") to it.value as String }.toMap()
     }
 
-    fun nastavVolbu(c: Context, v: String) { volba = v; pamet(c).edit().putString("volba", v).apply() }
+    private fun ulozVolby(c: Context) { pamet(c).edit().putString("volba", volba).putBoolean("jenTabulka", jenTabulka).apply() }
 
-    fun nastavJenTabulku(c: Context, ano: Boolean) { jenTabulka = ano; pamet(c).edit().putBoolean("jenTabulka", ano).apply() }
+    fun nastavVolbu(c: Context, v: String) { zvolCestinu(v); ulozVolby(c) }
+
+    fun nastavJenTabulku(c: Context, ano: Boolean) { zvolJenCestinu(ano); ulozVolby(c) }
 
     fun prejmenuj(c: Context, soubor: String, jmeno: String) {
         val j = jmeno.trim().take(40)
         jmena = if (j.isEmpty()) jmena - soubor else jmena + (soubor to j)
         pamet(c).edit().apply { if (j.isEmpty()) remove("jmeno.$soubor") else putString("jmeno.$soubor", j) }.apply()
+        // nový název může hře konečně odpovídat
+        posledniHra?.let { aktivni = shoda(it).ifEmpty { null } }
+        zmena()
     }
 
     /** Smaže češtinu z zařízení. Když byla vybraná ručně, výběr se vrátí na „podle hry“. */
@@ -147,6 +195,7 @@ object Tabulka {
             volba == VYPNUTO -> null
             volba != AUTO && indexy.any { it.soubor == volba } -> "Čeština „${jmeno(volba)}“ (vybraná ručně) – AI se nepoužívá. $zbytek"
             else -> shoda(hra).firstOrNull()?.let { "Čeština „${jmeno(it.soubor)}“ – AI se nepoužívá, šetří kredit. $zbytek" }
+                ?: if (jenTabulka) "K téhle hře nemám češtinu a máš zapnuté „Jen čeština hry“, takže se nic nepřekládá online. Vypneš to v Úpravy → Čeština her." else null
         }
     }
 
@@ -164,6 +213,7 @@ object Tabulka {
     fun znovuNacti(slozka: File?, zapis: (String) -> Unit = {}, hotovo: () -> Unit = {}) {
         if (nacitaSe) return
         indexy.clear(); aktivni = null; pocet = 0; nacteno = false; rozdelana = null
+        zmena(vzdy = true)
         nacti(slozka, zapis, hotovo)
     }
 
@@ -187,6 +237,7 @@ object Tabulka {
                 posledniHra?.let { aktivni = shoda(it).ifEmpty { null } }
             } finally {
                 nacitaSe = false
+                zmena(vzdy = true)
                 runCatching { hotovo() }
             }
         }, "tabulka").apply { priority = Thread.MIN_PRIORITY }.start()
@@ -209,8 +260,12 @@ object Tabulka {
                 val i = r.indexOf('\t')
                 if (i <= 0 || i == r.length - 1) continue
                 val en = norm(r.substring(0, i))
-                // titulky jsou krátké – dlouhé texty (deník, popisy) by jen zabíraly paměť
-                if (en.length < 2 || en.length > 300) continue
+                if (en.length < 2) continue
+                // titulky jsou krátké – dlouhé texty (deník, knihy) mají vlastní index, ať hledání titulků nezdržují
+                if (en.length > MAX_VETA) {
+                    if (en.length <= MAX_STRANKA && en !in ix.dlouhe) { ix.dlouhe[en] = r.substring(i + 1).trim(); ix.dlouheTrojice.pridej(en) }
+                    continue
+                }
                 if (ix.presne.containsKey(en)) continue // první výskyt vyhrává
                 ix.presne[en] = r.substring(i + 1).trim()
                 if (en.length >= MIN_PRO_PODOBNE) {
@@ -233,11 +288,16 @@ object Tabulka {
      * nebo null (pro tuhle hru tabulka není → tabulky se nepoužijí vůbec).
      */
     fun nastavHru(nazev: String): String? {
+        // Jiná hra: rozdělaná věta patřila té minulé. Opakované hlášení stejné hry ani první rozpoznání ji neruší.
+        val jina = posledniHra.let { it != null && norm(it) != norm(nazev) }
+        if (jina) rozdelana = null
         posledniHra = nazev
-        if (indexy.isEmpty()) return null
+        // i bez nahraných češtin: překlady nabídek z minulé hry už neplatí
+        if (indexy.isEmpty()) { if (jina) zmena(vzdy = true); return null }
         val nalezene = shoda(nazev)
         // [Fuki] žádná shoda (AI nebo Xbox pozná hru jinak, než se jmenuje tabulka) → nechat všechny tabulky
         aktivni = nalezene.ifEmpty { null }
+        zmena(vzdy = jina)
         return nalezene.firstOrNull()?.soubor
     }
 
@@ -255,7 +315,7 @@ object Tabulka {
     fun maTabulku(nazev: String): Boolean = shoda(nazev).isNotEmpty()
 
     /** [Fuki] Změna hry: zase používat všechny tabulky, dokud se nepozná nová hra. */
-    fun vsechny() { aktivni = null; posledniHra = null }
+    fun vsechny() { aktivni = null; posledniHra = null; rozdelana = null; zmena(vzdy = true) }
 
     /** [Fuki] Názvy her načtených tabulek. */
     fun hry(): List<String> = indexy.map { it.hra }
@@ -305,8 +365,32 @@ object Tabulka {
         return if (nejmensi <= jisto || druhy - nejmensi >= 2) nejlepsi else null
     }
 
+    /**
+     * [Fuki] Odstavec knihy, dopisu nebo menu pro přeloženou stránku: jako [najdi], navíc i dlouhé záznamy. Stav rozdělené
+     * repliky ([najdiCast]) nemění, běžící titulky tedy neovlivní.
+     */
+    fun najdiNaStrance(anglicky: String): String? {
+        val n = norm(anglicky)
+        if (n.length < MAX_VETA * 0.8f) return najdi(anglicky)
+        if (n.length > MAX_STRANKA) return null
+        val ixy = pouzivane()
+        // přesná shoda má vždycky přednost před podobnou, ať leží v kterémkoli indexu
+        for (ix in ixy) (ix.presne[n] ?: ix.dlouhe[n])?.let { return it }
+        val povoleno = n.length / 8
+        var nejlepsi: String? = null; var nejmensi = Int.MAX_VALUE; var druhy = Int.MAX_VALUE
+        // kolem hranice může chyba čtení přehodit text na druhou stranu → kandidáti se porovnávají z obou indexů naráz
+        for (ix in ixy) for (k in ix.trojice.nejblizsi(n, povoleno).take(8) + ix.dlouheTrojice.nejblizsi(n, povoleno).take(8)) {
+            val v = vzdalenost(n, k, povoleno); val cs = ix.presne[k] ?: ix.dlouhe[k]
+            when {
+                v < nejmensi -> { if (cs != nejlepsi) druhy = nejmensi; nejmensi = v; nejlepsi = cs }
+                cs != nejlepsi && v < druhy -> druhy = v
+            }
+        }
+        // dva různě přeložené záznamy skoro stejně blízko → raději nic
+        return if (nejmensi <= povoleno && (druhy > povoleno || druhy - nejmensi >= maxOf(2, n.length / 50))) nejlepsi else null
+    }
 
-    private val JMENO = Regex("^[A-Z][A-Za-z0-9 .'-]{1,24}:\\s*(.+)$")
+    private val JMENO = VyberTitulku.JMENO_CELE
 
     /** Přesný nález bez hledání s chybou: písmena a číslice sedí úplně. */
     private fun presne(replika: String): String? {
@@ -353,8 +437,8 @@ object Tabulka {
         val ixy = pouzivane()
         if (ixy.isEmpty()) return null
         val n = norm(anglicky)
-        // 1) pokračování věty, ze které už kousek byl
-        rozdelana?.takeIf { System.currentTimeMillis() - it.kdy < ROZDELANA_MS }?.let { r -> vRozdelane(n, r)?.let { return it } }
+        // 1) pokračování věty, ze které už kousek byl (jen z češtiny, která se pořád používá: po změně hry už ne)
+        rozdelana?.takeIf { it.ix in ixy && System.currentTimeMillis() - it.kdy < ROZDELANA_MS }?.let { r -> vRozdelane(n, r)?.let { return it } }
         if (n.length < MIN_PRO_CAST) return null
         // 2) začátek nebo konec jedné věty z tabulky
         val povoleno = maxOf(1, n.length / 12)
@@ -365,20 +449,20 @@ object Tabulka {
                 for (k in seznam.take(400)) {
                     if (k.length < n.length + KUS) continue
                     if (vzdalenost(n, k.substring(0, n.length), povoleno) <= povoleno)
-                        ix.presne[k]?.let { cs -> cast(cs, 0.0, n.length.toDouble() / k.length)?.let { nalezene += it; veta = Rozdelana(k, cs, 0) } }
+                        ix.presne[k]?.let { cs -> cast(cs, 0.0, n.length.toDouble() / k.length)?.let { nalezene += it; veta = Rozdelana(ix, k, cs, 0) } }
                 }
             }
             ix.podleKonce[n.substring(n.length - KUS)]?.let { seznam ->
                 for (k in seznam.take(400)) {
                     if (k.length < n.length + KUS) continue
                     if (vzdalenost(n, k.substring(k.length - n.length), povoleno) <= povoleno)
-                        ix.presne[k]?.let { cs -> cast(cs, 1.0 - n.length.toDouble() / k.length, 1.0)?.let { nalezene += it; veta = Rozdelana(k, cs, 0) } }
+                        ix.presne[k]?.let { cs -> cast(cs, 1.0 - n.length.toDouble() / k.length, 1.0)?.let { nalezene += it; veta = Rozdelana(ix, k, cs, 0) } }
                 }
             }
             if (nalezene.size > 1) return null
         }
         val nalez = nalezene.singleOrNull() ?: return null
-        veta?.let { rozdelana = Rozdelana(it.en, it.cs, System.currentTimeMillis()) }
+        veta?.let { rozdelana = Rozdelana(it.ix, it.en, it.cs, System.currentTimeMillis()) }
         return nalez
     }
 
@@ -394,7 +478,7 @@ object Tabulka {
         }
         if (kde < 0) return null
         val cs = cast(r.cs, kde.toDouble() / r.en.length, (kde + n.length).toDouble() / r.en.length) ?: return null
-        rozdelana = Rozdelana(r.en, r.cs, System.currentTimeMillis())
+        rozdelana = Rozdelana(r.ix, r.en, r.cs, System.currentTimeMillis())
         return cs
     }
 

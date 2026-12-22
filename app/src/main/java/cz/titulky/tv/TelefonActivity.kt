@@ -27,6 +27,7 @@ class TelefonActivity : Activity() {
     private val nast by lazy { Nastaveni(this) }
     private fun t(klic: String) = Texty.t(nast.jazykNeboCs, klic)
     private val KOD_TABULKA = 4711
+    private val KOD_STRANKA = 4712
     /** [Fuki] klíč nastavení: pozadí titulků v % (0–100) */
     private val PREF_POZADI = "pozadiTitulku"
     private val prefs by lazy { getSharedPreferences("gamelingo", MODE_PRIVATE) }
@@ -403,7 +404,7 @@ class TelefonActivity : Activity() {
     /** [Fuki] Živé údaje v úpravách: hra z Xboxu a rychlost překladu (obnovuje se každou sekundu). */
     private var hraText: TextView? = null
     private var cestinaText: TextView? = null
-    private var cestinaZjistuji = ""
+    private val dotazNaCestinu = DotazNaCestinu()
     /** [Fuki] Okno: má hra češtinu, jak ji zapnout, zdroj; „Není to pravda“ a „Zjistit znovu“. */
     private fun oknoCestiny() {
         val hra = RemotePlayService.hraNaXboxu
@@ -414,9 +415,10 @@ class TelefonActivity : Activity() {
             .setTitle(hra)
             .setMessage(kratce.substringBefore(" – klepni") + (if (podrobne.isNotEmpty()) "\n\n$podrobne" else ""))
             .setPositiveButton("OK", null)
-            .setNeutralButton("Zjistit znovu") { _, _ ->
-                AiPrekladac.cestinaNastav(this, hra, null); cestinaZjistuji = ""
-            }
+        // zjišťuje to AI, takže se zapnutým „Jen čeština hry – bez Googlu a AI“ ne
+        if (!Tabulka.jenZHry()) b.setNeutralButton("Zjistit znovu") { _, _ ->
+            AiPrekladac.cestinaNastav(this, hra, null); dotazNaCestinu.hned(hra)
+        }
         val odkaz = AiPrekladac.cestinaOdkaz(this, hra)
         if (kratce.startsWith("Komunitní") && odkaz != null) {
             b.setMessage(kratce.substringBefore(" – klepni") + "\n\n1) Otevřít stránku → stáhni ZIP s češtinou.\n2) Nahrát staženou → vyber ten ZIP. " +
@@ -432,12 +434,18 @@ class TelefonActivity : Activity() {
         b.show()
     }
 
-    /** [Fuki] Telefon se sám zeptá AI, jestli hra má češtinu (jednou za hru, výsledek se uloží). */
-    private fun zjistiCestinu(hra: String) {
-        if (cestinaZjistuji == hra) return
-        cestinaZjistuji = hra
-        val ai = AiPrekladac(this) { }
-        ai.jenCestina(hra) { ai.zavri() }
+    /** [Fuki] Telefon se sám zeptá AI, jestli hra má češtinu (jednou za hru, výsledek se uloží; po neúspěchu znovu za pár minut). */
+    private fun zjistiCestinu(hra: String): String {
+        if (dotazNaCestinu.zacni(hra, System.currentTimeMillis())) {
+            val ai = AiPrekladac(this) { }
+            ai.jenCestina(hra) {
+                ai.zavri()
+                dotazNaCestinu.hotovo(hra, System.currentTimeMillis(), AiPrekladac.cestinaUlozena(this, hra) != null)
+                if (Tabulka.jenZHry()) dotazNaCestinu.hned(hra) // zastavil ho zákaz, ne chyba
+            }
+        }
+        return if (dotazNaCestinu.bezi(hra)) "Zjišťuji, jestli má hra češtinu…"
+        else "Nepodařilo se zjistit, jestli má hra češtinu. Za pár minut to zkusím znovu, klepnutím hned."
     }
     private var rychlostText: TextView? = null
     private val obnovZive = object : Runnable {
@@ -449,7 +457,7 @@ class TelefonActivity : Activity() {
                 hra.isEmpty() -> "Xbox hru zatím nehlásí – AI ji pozná podle titulků."
                 else -> AiPrekladac.cestinaUlozena(this@TelefonActivity, hra)
                     ?: if (AiPrekladac.klic(this@TelefonActivity).isEmpty()) "Češtinu zjistí AI – nastav klíč v sekci Překlad."
-                    else { zjistiCestinu(hra); "Zjišťuji, jestli má hra češtinu…" }
+                    else zjistiCestinu(hra)
             }
             rychlostText?.text = buildString {
                 append("Poslední titulek: ").append(RemotePlayService.rychlostPosledni.ifEmpty { "zatím nic" })
@@ -539,8 +547,8 @@ class TelefonActivity : Activity() {
             setPadding(dp(10), dp(10), dp(10), dp(10))
             isClickable = true
             setOnClickListener {
+                dotazNaCestinu.hned(RemotePlayService.hraNaXboxu)
                 RemotePlayService.zmenaHry(this@TelefonActivity)
-                cestinaZjistuji = ""
                 android.widget.Toast.makeText(this@TelefonActivity, "Zjišťuji novou hru…", android.widget.Toast.LENGTH_SHORT).show()
             }
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(8) })
@@ -1025,6 +1033,7 @@ class TelefonActivity : Activity() {
     @Deprecated("Activity API")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == KOD_STRANKA) { if (resultCode == StrankaActivity.VYBRAT_CESTINU) cestinyHer(); return }
         if (requestCode != KOD_TABULKA || resultCode != RESULT_OK) return
         val uri = data?.data ?: return
         // název souboru (kvůli koncovce .tsv / .tsv.gz)
@@ -1252,6 +1261,23 @@ class TelefonActivity : Activity() {
             setBackgroundColor(Metro.POZADI)
             addView(lista, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             addView(stavRadek, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            // [Fuki] kniha, deník, nápověda, menu: přečte se celá obrazovka a čeština se ukáže tady v telefonu
+            addView(LinearLayout(this@TelefonActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = Metro.pozadi(Metro.MODRA, Metro.MODRA_VYBER)
+                setPadding(dp(14), dp(10), dp(14), dp(10))
+                isClickable = true; isFocusable = true
+                addView(Metro.ikona(this@TelefonActivity, R.drawable.ik_text_fields, 24f, Color.WHITE))
+                addView(LinearLayout(this@TelefonActivity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(Metro.text(this@TelefonActivity, "Přeložit stránku", 15f, Color.WHITE, 600))
+                    addView(Metro.text(this@TelefonActivity, "Kniha, dopis, deník, nápověda nebo menu", 12f, Metro.TEXT_NA_MODRE).apply { setPadding(0, dp(3), 0, 0) })
+                }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = dp(12) })
+                setOnClickListener { @Suppress("DEPRECATION") startActivityForResult(Intent(this@TelefonActivity, StrankaActivity::class.java), KOD_STRANKA) }
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                leftMargin = dp(14); rightMargin = dp(14); bottomMargin = dp(10)
+            })
         }
         tip = TextView(this).apply {
             text = t("telefonTip")
