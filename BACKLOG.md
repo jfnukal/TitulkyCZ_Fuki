@@ -12,6 +12,11 @@ Tlačítko „Přeložit stránku“ je ve fuki59. Porada s Codexem je v PR #7. 
 - **Úryvek uprostřed dlouhého záznamu.** Kniha, která se ve hře posouvá, je na obrazovce jen kouskem. Dnes se najde jen celý záznam nebo celé odstavce.
 - **Kontext u krátkých slov** („Right“ = Vpravo i Správně): třetí sloupec v tabulce, převodník ho zatím zahazuje.
 
+## Drobnosti z kontroly fuki59 (Codex 22. 12. 2026, PR #8)
+Nastanou jen při změně češtiny nebo režimu uprostřed repliky ve stejné hře:
+- **Další replika může převzít začátek předchozí věty.** `SpojeniVety.znovu()` vrátí první kus věty, i když se místo druhého kusu přečte už jiný titulek („We need to where is he?“). Vracet ho jen tehdy, když nové čtení odpovídá původnímu druhému kusu nebo jeho opravě.
+- **Hlas může vynechat novou shodnou repliku.** Příznak `hlasZnovu` přežije zmizení titulku. Zrušit ho, když titulek zmizí nebo vyprší čekání na nové čtení.
+
 ## Nápady (15. 11. 2026)
 - Česky nahlas: hotovo ve fuki19. Dál zvážit různé hlasy pro muže / ženy podle profilu hry.
 - **Oprava překladu jedním dotykem** – podržet titulek v telefonu, napsat správně, uložit do osobní tabulky hry.
