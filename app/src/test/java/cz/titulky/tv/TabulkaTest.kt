@@ -127,8 +127,23 @@ class TabulkaTest {
             Tabulka.jenTabulka = true
             assertFalse("hra není poznaná", Tabulka.maTabulkuHry()); assertTrue(Tabulka.jenZHry())
             Tabulka.volba = soubor; assertTrue(Tabulka.jenZHry())
-            Tabulka.volba = Tabulka.VYPNUTO; assertFalse(Tabulka.jenZHry())
         } finally { Tabulka.volba = Tabulka.AUTO; Tabulka.jenTabulka = false }
+    }
+
+    /** Od Codexu: „Nepoužívat – překládá AI a Google“ a „bez Googlu a AI“ šly mít naráz a zaškrtnutý zákaz neplatil. */
+    @Test fun protichudneVolbySeVylucuji() {
+        try {
+            Tabulka.zvolCestinu(Tabulka.VYPNUTO); Tabulka.zvolJenCestinu(true)
+            assertTrue(Tabulka.jenZHry()); assertEquals(Tabulka.AUTO, Tabulka.volba)
+            Tabulka.zvolCestinu(Tabulka.VYPNUTO)
+            assertFalse(Tabulka.jenTabulka); assertFalse(Tabulka.jenZHry()); assertEquals(Tabulka.VYPNUTO, Tabulka.volba)
+            // Ručně vybraná čeština se zákazem jde dohromady a jeho vypnutí ji nezmění.
+            Tabulka.zvolCestinu(soubor); Tabulka.zvolJenCestinu(true); assertEquals(soubor, Tabulka.volba)
+            Tabulka.zvolJenCestinu(false); assertEquals(soubor, Tabulka.volba)
+            // Uložené z fuki58: obojí naráz. Platí zákaz, který je vidět zaškrtnutý.
+            Tabulka.obnovVolby(Tabulka.VYPNUTO, true); assertTrue(Tabulka.jenZHry()); assertEquals(Tabulka.AUTO, Tabulka.volba)
+            Tabulka.obnovVolby(Tabulka.VYPNUTO, false); assertFalse(Tabulka.jenZHry()); assertEquals(Tabulka.VYPNUTO, Tabulka.volba)
+        } finally { Tabulka.zvolCestinu(Tabulka.AUTO); Tabulka.zvolJenCestinu(false) }
     }
 
     @Test fun jednopismennaJmena() {

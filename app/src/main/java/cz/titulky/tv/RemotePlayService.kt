@@ -175,6 +175,7 @@ class RemotePlayService : Service() {
     override fun onCreate() {
         super.onCreate()
         Pady.hlidej(this)
+        Tabulka.priZmene = poZmeneHry
         // televize, která sama o sobě hlásí "málo paměti" → rovnou šetřit
         runCatching {
             val am = getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager
@@ -1172,7 +1173,11 @@ class RemotePlayService : Service() {
         var dobryKdy = 0L
         var aiHotov = false
         var aiBezi = false
+        val verze = Tabulka.verze
+        var zTabulky = false
         fun ukazJestli(cesky: String, dobry: Boolean, zAi: Boolean = false) {
+            // [Fuki] mezitím se zapnulo „Jen čeština hry“ → odpověď z Googlu nebo AI, která teprve dorazila, už neukazovat
+            if (verze != Tabulka.verze && Tabulka.jenZHry() && !zTabulky) return
             if (cislo < posledniUkazany) return // mezitím se ukázala novější replika
             // [Fuki] mezitím se začala překládat novější replika → starý (pomalý) překlad už neukazovat
             if (cislo < posledniPrekladany) return
@@ -1191,6 +1196,7 @@ class RemotePlayService : Service() {
         // (když jsou všechny repliky v tabulce hotových překladů, AI není potřeba – lidský překlad je lepší)
         val vseZTabulky = vTabulce(repliky)
         posledniVTabulce = vseZTabulky
+        zTabulky = vseZTabulky
         // [Fuki] „Jen čeština hry“: co v ní není, se nepřekládá vůbec (žádný Google, AI ani náhled z telefonu).
         // Titulek se čte dál; jakmile se přečte líp a v češtině hry se najde, ukáže se.
         if (Tabulka.jenZHry() && !vseZTabulky) {
@@ -1204,6 +1210,7 @@ class RemotePlayService : Service() {
             zapis("  → v češtině hry je ${nalezene.size} z ${repliky.size} replik, ukazuji jen je (Jen čeština hry)")
             barvy = IntArray(nalezene.size) { barvyJmen.getOrElse(nalezene[it]) { 0 } }
             repliky = nalezene.map { repliky[it] }
+            zTabulky = true
         }
         val zacatekAi = System.currentTimeMillis()
         // [Fuki] úsporný režim: krátké repliky („Yeah.“, „Come on!“) přeloží Google, AI jen delší věty
@@ -1785,9 +1792,10 @@ class RemotePlayService : Service() {
         tipPosledni = text
         tipRohUkazany = roh
         zapis("[TIP: ${text.take(160)}]")
+        val verze = Tabulka.verze
         prekladac.preloz(text,
             hotovo = { preklad ->
-                if (tipPosledni != text) return@preloz
+                if (tipPosledni != text || verze != Tabulka.verze) return@preloz
                 val cesky = opravJmena(text, preklad)
                 zapis("  → TIP: $cesky")
                 ukazTip(cesky, box, radku)
@@ -1816,6 +1824,20 @@ class RemotePlayService : Service() {
     private var volbyCtenoKdy = 0L
     /** Hlavní vlákno: anglické volby → česky (ať se při přejíždění nepřekládá pořád dokola). */
     private val prekladyVoleb = HashMap<String, String>()
+
+    /**
+     * [Fuki] Změnila se hra, čeština nebo „Jen čeština hry“ → hotové překlady voleb, menu, dopisu a tipu neplatí. Zahodit je,
+     * schovat, co z nich svítí, a přečíst znovu. Odpovědi, které teprve dorazí, se poznají podle [Tabulka.verze].
+     */
+    private fun zapomenPreklady() {
+        prekladyVoleb.clear()
+        if (volbyPosledni.isNotEmpty() || textPosledni.isNotEmpty()) Propojeni.Vysilac.nastavVolby(emptyList(), -1)
+        volbyPosledni = emptyList(); textPosledni = ""; textVRamecku.reset()
+        volbyOtisk = 0L; volbyCtenoKdy = 0L
+        if (tipPosledni.isNotEmpty()) ukazTip("", null, 0)
+        tipPosledni = ""; tipRohUkazany = -1; tipOtisk.fill(0L)
+    }
+    private val poZmeneHry: () -> Unit = { ui.post { zapomenPreklady() } }
     private var volbyPosledni: List<String> = emptyList()
     private var volbyVybrana = -1
     private var volbyPrazdneOd = 0L
@@ -1945,15 +1967,17 @@ class RemotePlayService : Service() {
         prekladyVoleb[text]?.let { Propojeni.Vysilac.nastavVolby(listOf(it), Volby.VYBRANA_TEXT); return }
         if (prekladyVoleb.size > 300) prekladyVoleb.clear()
         prekladac.nastavJazyk(nast.jazykNeboCs)
+        val verze = Tabulka.verze
         prekladac.preloz(text, { cesky ->
             ui.post {
+                if (verze != Tabulka.verze) return@post
                 prekladyVoleb[text] = cesky
                 if (textPosledni == text) Propojeni.Vysilac.nastavVolby(listOf(cesky), Volby.VYBRANA_TEXT)
             }
         }, { e ->
             zapis("[text: chyba překladu $e]")
             // bez překladu nenechat na projektoru viset předchozí dopis
-            ui.post { if (textPosledni == text) Propojeni.Vysilac.nastavVolby(emptyList(), -1) }
+            ui.post { if (verze == Tabulka.verze && textPosledni == text) Propojeni.Vysilac.nastavVolby(emptyList(), -1) }
         })
     }
 
@@ -1994,16 +2018,18 @@ class RemotePlayService : Service() {
         if (novy) zapis("[menu: ${radky.joinToString(" | ").take(200)}]")
         prekladac.nastavJazyk(nast.jazykNeboCs)
         var zbyva = chybi.size
+        val verze = Tabulka.verze
         for (r in chybi) {
             prekladac.preloz(r, { cesky ->
                 ui.post {
+                    if (verze != Tabulka.verze) return@post
                     var opraveno = opravJmena(r, cesky)
                     if (r.firstOrNull()?.isUpperCase() == true) opraveno = opraveno.replaceFirstChar { it.uppercaseChar() }
                     prekladyVoleb[r] = opraveno
                     if (--zbyva == 0) posli()
                 }
             }, {
-                ui.post { if (--zbyva == 0) posli() }
+                ui.post { if (verze == Tabulka.verze && --zbyva == 0) posli() }
             })
         }
     }
@@ -2049,9 +2075,11 @@ class RemotePlayService : Service() {
         if (novy) zapis("[volby: ${volby.joinToString(" | ")}]")
         prekladac.nastavJazyk(nast.jazykNeboCs)
         var zbyva = chybi.size
+        val verze = Tabulka.verze
         for (v in chybi) {
             prekladac.preloz(v, { cesky ->
                 ui.post {
+                    if (verze != Tabulka.verze) return@post
                     // jména postav nepřekládat ("Dutch" ≠ "holandština") – stejně jako u titulků
                     var opraveno = opravJmena(v, cesky)
                     if (v.firstOrNull()?.isUpperCase() == true) opraveno = opraveno.replaceFirstChar { it.uppercaseChar() }
@@ -2059,7 +2087,7 @@ class RemotePlayService : Service() {
                     if (--zbyva == 0) posli()
                 }
             }, {
-                ui.post { if (--zbyva == 0) posli() }
+                ui.post { if (verze == Tabulka.verze && --zbyva == 0) posli() }
             })
         }
     }
@@ -2313,7 +2341,7 @@ class RemotePlayService : Service() {
 
     /** Snímek z Xboxu (vlákno dekodéru WebRTC): vyříznout oblast titulků a číst na vlákně služby. */
     private fun snimekXbox(f: org.webrtc.VideoFrame) {
-        chciStranku.getAndSet(null)?.let { chci -> runCatching { chci(celySnimek(f)) }.onFailure { e -> ui.post { zapis("[CHYBA stránka: ${e.message}]") } } }
+        stranka.vyrid { celySnimek(f) }?.let { e -> ui.post { zapis("[CHYBA stránka, snímek: ${e.message}]") } }
         // žlutý rámeček (volby, menu) – vlastní čtečka, titulky nijak nebrzdí
         if (Volby.zapnuto) runCatching { ctiVolbyXbox(f) }.onFailure { e -> ui.post { zapis("[CHYBA volby Xbox: ${e.message}]") } }
         if (nast.napovedy) runCatching { ctiTipXbox(f) }
@@ -2331,7 +2359,7 @@ class RemotePlayService : Service() {
 
     /** [Fuki] Jas celého snímku pro přeloženou stránku. Na vlákně dekodéru se jen zkopíruje, čte se jinde. */
     private fun celySnimek(f: org.webrtc.VideoFrame): Snimek {
-        val i = f.buffer.toI420() ?: error("toI420")
+        val i = f.buffer.toI420() ?: error("snímek nejde převést")
         try {
             val jas = ByteArray(i.width * i.height)
             val y = i.dataY.duplicate()
@@ -2552,6 +2580,7 @@ class RemotePlayService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        if (Tabulka.priZmene === poZmeneHry) Tabulka.priZmene = null
         drzWifi(false)
         automat = false
         aktivni = false
@@ -2668,10 +2697,8 @@ class RemotePlayService : Service() {
         @Volatile var hraNaXboxu = ""
         /** [Fuki] Zpráva o češtině hry z profilu AI (pro Úpravy v telefonu). */
         @Volatile var cestinaHry = ""
-        /** [Fuki] Celý obraz hry (jen jas, 0 až 255) pro přeloženou stránku. */
-        class Snimek(val jas: ByteArray, val sirka: Int, val vyska: Int)
-        /** Kdo čeká na příští snímek z konzole. Zavolá se na vlákně dekodéru, nejvýš jednou. */
-        val chciStranku = java.util.concurrent.atomic.AtomicReference<((Snimek) -> Unit)?>(null)
+        /** [Fuki] Objednávka celého snímku hry pro přeloženou stránku. */
+        val stranka = ObjednavkaSnimku()
         const val ACTION_HRA = "cz.titulky.tv.REMOTE_HRA"
         /** [Fuki] Hráč změnil hru (tlačítko v aplikaci). */
         fun zmenaHry(c: android.content.Context) {

@@ -117,7 +117,7 @@ class AiPrekladac(context: Context, private val zapis: (String) -> Unit) {
     @Volatile var hlasMluvciho: String? = null
 
     fun preloz(cislo: Long, repliky: List<String>, cil: String, hotovo: (String) -> Unit) {
-        if (!zapnuto || repliky.isEmpty()) return
+        if (!zapnuto || repliky.isEmpty() || Tabulka.jenZHry()) return
         if (System.currentTimeMillis() < pauzaDo) return
         if (cislo > nejnovejsi) nejnovejsi = cislo
         val kontext = synchronized(historie) { historie.toList().map { it.en to it.cs } }

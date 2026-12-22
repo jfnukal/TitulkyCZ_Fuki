@@ -97,9 +97,42 @@ object Tabulka {
         internal set
     /**
      * Ukazovat jen to, co je v češtině hry: Google, AI ani překladač v zařízení se nevolají. Platí i u nepoznané hry a hry
-     * bez češtiny. Jen „Nepoužívat – překládá AI a Google“ má přednost, to si člověk vybral výslovně.
+     * bez češtiny. S „Nepoužívat – překládá AI a Google“ se to vylučuje, viz [zvolCestinu] a [zvolJenCestinu].
      */
-    fun jenZHry(): Boolean = jenTabulka && volba != VYPNUTO
+    fun jenZHry(): Boolean = jenTabulka
+
+    /** Roste s každou změnou, po které může mít stejný text jiný překlad (hra, čeština, „Jen čeština hry“). */
+    @Volatile var verze = 0
+        private set
+    /** Zavolá se po změně [verze], na libovolném vlákně: kdo drží hotové překlady, má je zahodit. */
+    @Volatile var priZmene: (() -> Unit)? = null
+    private var posledniStav: Pair<List<Index>, Boolean>? = null
+
+    @Synchronized private fun zmena(vzdy: Boolean = false) {
+        val stav = pouzivane() to jenZHry()
+        if (!vzdy && stav == posledniStav) return
+        posledniStav = stav
+        verze++
+        priZmene?.invoke()
+    }
+
+    /** Výběr češtiny. „Nepoužívat – překládá AI a Google“ zruší zákaz „bez Googlu a AI“, obojí naráz nedává smysl. */
+    internal fun zvolCestinu(v: String) {
+        if (v != volba) rozdelana = null
+        volba = v
+        if (v == VYPNUTO) jenTabulka = false
+        zmena()
+    }
+
+    /** „Jen čeština hry – bez Googlu a AI“. Zapnutí zruší „Nepoužívat“: čeština se zase vybírá podle hry. */
+    internal fun zvolJenCestinu(ano: Boolean) {
+        jenTabulka = ano
+        if (ano && volba == VYPNUTO) { volba = AUTO; rozdelana = null }
+        zmena()
+    }
+
+    /** Uložené volby. Starší verze uměly uložit obě protichůdné naráz: platí zákaz, ten je v aplikaci vidět zaškrtnutý. */
+    internal fun obnovVolby(ulozena: String, jen: Boolean) { zvolCestinu(ulozena); zvolJenCestinu(jen) }
     /** Vlastní názvy češtin (soubor → název). */
     @Volatile private var jmena: Map<String, String> = emptyMap()
     /** Naposledy poznaná hra: po (znovu)načtení tabulek se podle ní vybere znovu. */
@@ -114,14 +147,15 @@ object Tabulka {
     /** Načte uložený výběr a názvy. Volat při startu, před [nacti]. */
     fun nactiVolby(c: Context) {
         val p = pamet(c)
-        volba = p.getString("volba", AUTO) ?: AUTO
-        jenTabulka = p.getBoolean("jenTabulka", false)
+        obnovVolby(p.getString("volba", AUTO) ?: AUTO, p.getBoolean("jenTabulka", false))
         jmena = p.all.filter { it.key.startsWith("jmeno.") && it.value is String }.map { it.key.removePrefix("jmeno.") to it.value as String }.toMap()
     }
 
-    fun nastavVolbu(c: Context, v: String) { volba = v; pamet(c).edit().putString("volba", v).apply() }
+    private fun ulozVolby(c: Context) { pamet(c).edit().putString("volba", volba).putBoolean("jenTabulka", jenTabulka).apply() }
 
-    fun nastavJenTabulku(c: Context, ano: Boolean) { jenTabulka = ano; pamet(c).edit().putBoolean("jenTabulka", ano).apply() }
+    fun nastavVolbu(c: Context, v: String) { zvolCestinu(v); ulozVolby(c) }
+
+    fun nastavJenTabulku(c: Context, ano: Boolean) { zvolJenCestinu(ano); ulozVolby(c) }
 
     fun prejmenuj(c: Context, soubor: String, jmeno: String) {
         val j = jmeno.trim().take(40)
@@ -129,6 +163,7 @@ object Tabulka {
         pamet(c).edit().apply { if (j.isEmpty()) remove("jmeno.$soubor") else putString("jmeno.$soubor", j) }.apply()
         // nový název může hře konečně odpovídat
         posledniHra?.let { aktivni = shoda(it).ifEmpty { null } }
+        zmena()
     }
 
     /** Smaže češtinu z zařízení. Když byla vybraná ručně, výběr se vrátí na „podle hry“. */
@@ -178,6 +213,7 @@ object Tabulka {
     fun znovuNacti(slozka: File?, zapis: (String) -> Unit = {}, hotovo: () -> Unit = {}) {
         if (nacitaSe) return
         indexy.clear(); aktivni = null; pocet = 0; nacteno = false; rozdelana = null
+        zmena(vzdy = true)
         nacti(slozka, zapis, hotovo)
     }
 
@@ -201,6 +237,7 @@ object Tabulka {
                 posledniHra?.let { aktivni = shoda(it).ifEmpty { null } }
             } finally {
                 nacitaSe = false
+                zmena(vzdy = true)
                 runCatching { hotovo() }
             }
         }, "tabulka").apply { priority = Thread.MIN_PRIORITY }.start()
@@ -251,11 +288,15 @@ object Tabulka {
      * nebo null (pro tuhle hru tabulka není → tabulky se nepoužijí vůbec).
      */
     fun nastavHru(nazev: String): String? {
+        // Jiná hra: rozdělaná věta patřila té minulé. Opakované hlášení stejné hry ani první rozpoznání ji neruší.
+        val jina = posledniHra.let { it != null && norm(it) != norm(nazev) }
+        if (jina) rozdelana = null
         posledniHra = nazev
         if (indexy.isEmpty()) return null
         val nalezene = shoda(nazev)
         // [Fuki] žádná shoda (AI nebo Xbox pozná hru jinak, než se jmenuje tabulka) → nechat všechny tabulky
         aktivni = nalezene.ifEmpty { null }
+        zmena(vzdy = jina)
         return nalezene.firstOrNull()?.soubor
     }
 
@@ -273,7 +314,7 @@ object Tabulka {
     fun maTabulku(nazev: String): Boolean = shoda(nazev).isNotEmpty()
 
     /** [Fuki] Změna hry: zase používat všechny tabulky, dokud se nepozná nová hra. */
-    fun vsechny() { aktivni = null; posledniHra = null }
+    fun vsechny() { aktivni = null; posledniHra = null; rozdelana = null; zmena(vzdy = true) }
 
     /** [Fuki] Názvy her načtených tabulek. */
     fun hry(): List<String> = indexy.map { it.hra }

@@ -129,13 +129,14 @@ class Prekladac(context: android.content.Context? = null, cilovy: String = "cs")
         if (vstup.isEmpty()) { hotovo(""); return }
         // [Fuki] hotový lidský překlad z tabulky (komunitní čeština) má přednost
         Tabulka.preloz(text.trim())?.let { zdroj = "tabulka"; hotovo(it); return }
-        // [Fuki] „Jen čeština hry“: co v ní není, se nepřekládá (ani nápovědy, tipy a nabídky)
-        if (Tabulka.jenZHry()) { chyba("není v češtině hry"); return }
+        // „Jen čeština hry“ hlídá až prelozMimoTabulku: co v ní není, se nepřekládá (ani nápovědy, tipy a nabídky)
         prelozMimoTabulku(text, hotovo, chyba)
     }
 
     /** [Fuki] Jen paměť a překladače, bez češtiny hry (tu už volající prohledal). */
     fun prelozMimoTabulku(text: String, hotovo: (String) -> Unit, chyba: (String) -> Unit) {
+        // společné hrdlo všech překladů mimo češtinu hry: se zákazem odsud nic neodejde, ani z paměti dřívějších překladů
+        if (Tabulka.jenZHry()) { chyba("není v češtině hry"); return }
         val vstup = upravSlang(text.trim())
         if (vstup.isEmpty()) { hotovo(""); return }
         cache.get(vstup)?.let { zdroj = "paměť"; hotovo(it); return }

@@ -41,7 +41,7 @@ class StrankaActivity : Activity() {
     private var cast = 0
     private var obraz: Bitmap? = null
     /** Moje čekající žádost o snímek. Rušit se smí jen vlastní: okno otevřené hned po zavření tohohle už může mít svou. */
-    private var zadost: ((RemotePlayService.Companion.Snimek) -> Unit)? = null
+    private var zadost: ((Result<Snimek>) -> Unit)? = null
 
     private lateinit var stav: TextView
     private lateinit var obsah: LinearLayout
@@ -70,7 +70,7 @@ class StrankaActivity : Activity() {
     }
 
     /** Vrátí true, když ještě čekala (snímek nepřišel). */
-    private fun zrusZadost(): Boolean = zadost.let { zadost = null; it != null && RemotePlayService.chciStranku.compareAndSet(it, null) }
+    private fun zrusZadost(): Boolean = zadost.let { zadost = null; it != null && RemotePlayService.stranka.zrus(it) }
 
     private fun tlacitko(popis: String, akce: () -> Unit) = Metro.text(this, popis, 14f, Color.WHITE, 600).apply {
         gravity = Gravity.CENTER
@@ -120,20 +120,28 @@ class StrankaActivity : Activity() {
         obsah.removeAllViews()
         if (!RemotePlayService.bezi) { stav.text = "Telefon teď nemá obraz ze hry. Počkej, až se připojí, a dej Sejmout znovu."; return }
         stav.text = "Čtu obrazovku hry…"
-        val z = { s: RemotePlayService.Companion.Snimek ->
-            runCatching { prace.execute {
-                val px = IntArray(s.jas.size) { val v = s.jas[it].toInt() and 0xFF; (0xFF shl 24) or (v shl 16) or (v shl 8) or v }
+        val z = { v: Result<Snimek> ->
+            naPozadi(cislo) {
+                val s = v.getOrThrow()
+                val px = IntArray(s.jas.size) { val j = s.jas[it].toInt() and 0xFF; (0xFF shl 24) or (j shl 16) or (j shl 8) or j }
                 val b = Bitmap.createBitmap(px, s.sirka, s.vyska, Bitmap.Config.ARGB_8888)
                 ui.post { if (cislo == pokus) { obraz = b; precti(b, cislo) } }
-            } }
-            Unit
+            }
         }
         zadost = z
-        RemotePlayService.chciStranku.set(z)
+        RemotePlayService.stranka.objednej(z)
         ui.postDelayed({
             if (cislo == pokus && zrusZadost())
                 stav.text = "Ze hry nepřišel obraz. Zkontroluj spojení s konzolí a dej Sejmout znovu."
         }, CEKANI_MS)
+    }
+
+    /** Práce mimo hlavní vlákno. Cokoli selže, řekne se na stránce: okno nesmí zůstat na „Čtu obrazovku hry…“ ani spadnout. */
+    private fun naPozadi(cislo: Int, prace: () -> Unit) {
+        runCatching { this.prace.execute { runCatching(prace).onFailure { e ->
+            zapis("[CHYBA stránka: ${e.javaClass.simpleName} ${e.message}]")
+            ui.post { if (cislo == pokus) stav.text = "Obraz ze hry se nepodařilo zpracovat. Dej Sejmout znovu." }
+        } } }
     }
 
     private fun precti(b: Bitmap, cislo: Int) {
@@ -142,13 +150,13 @@ class StrankaActivity : Activity() {
         val zacatek = System.currentTimeMillis()
         val pul = b.width / 2
         val vyrez = when (cast) { 1 -> Bitmap.createBitmap(b, 0, 0, pul, b.height); 2 -> Bitmap.createBitmap(b, pul, 0, b.width - pul, b.height); else -> b }
-        prace.execute {
+        naPozadi(cislo) {
             // 2× zvětšit: knihy a deník mívají drobné písmo
             val velky = runCatching { Bitmap.createScaledBitmap(vyrez, vyrez.width * 2, vyrez.height * 2, true) }.getOrDefault(vyrez)
             ctecka.prectiStranku(velky, { kusy ->
                 if (cislo != pokus || prace.isShutdown) return@prectiStranku
                 val cteni = System.currentTimeMillis() - zacatek
-                prace.execute {
+                naPozadi(cislo) {
                     val odstavce = Stranka.odstavce(kusy) { Ctecka.jeNesmysl(it) }
                     val zeHry = Tabulka.maTabulkuHry()
                     val dily = if (zeHry) Stranka.prelozZeHry(odstavce, Tabulka::najdiNaStrance) else odstavce.map { Stranka.Dil(it.text, null, it.nejiste) }
