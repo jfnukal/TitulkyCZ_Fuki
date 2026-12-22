@@ -4,6 +4,9 @@
 Od verze 0.10 se vyvíjí jen jedna aplikace (dřívější NextGen, větev `master`) – umí „Jen televize“ i „S telefonem“.
 Při každé nové verzi se zvýší číslo v `app/build.gradle.kts` (versionCode + versionName) a sem se dopíše, co je nového.
 
+## 0.20.1-fuki60
+- **Přeložená stránka říká pravdu o výsledku.** Nepřeložený odstavec se už nepočítá mezi přeložené online a dokud se překládá, stojí nahoře „Zbytek překládám…“. Když dlouhý odstavec přeložil zčásti internet a zčásti telefon, je to tak napsané.
+
 ## 0.20.1-fuki59
 - **Přeložit stránku.** Nové tlačítko v telefonu pro knihu, dopis, deník, nápovědu nebo menu. Přečte se celá obrazovka hry a čeština se ukáže v telefonu jako stránka k posouvání. Na projektoru se nic nemění a titulky běží dál. U dvoustrany jde vybrat Celá / Vlevo / Vpravo. Klepnutím na odstavec se ukáže originál.
 - **Dlouhé texty v češtině hry.** Záznamy nad 300 písmen se dřív z nahrané češtiny vůbec nenačetly. Přeložená stránka v nich teď hledá, i s chybami čtení. Co v češtině není, přeloží se online a označí. S „Jen čeština hry“ zůstane anglicky a nic se neposílá.

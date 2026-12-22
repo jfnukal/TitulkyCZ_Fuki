@@ -24,8 +24,6 @@ class StrankaActivity : Activity() {
         /** Výsledek: člověk si chce vybrat češtinu hry (seznam má TelefonActivity). */
         const val VYBRAT_CESTINU = RESULT_FIRST_USER
         private const val CEKANI_MS = 4_000L
-        /** U odstavce jen tam, kde se míchá s češtinou hry. Jinak to stojí jednou nahoře. */
-        private const val ONLINE = "Přeloženo online"
         private val CASTI = listOf("Celá", "Vlevo", "Vpravo")
     }
 
@@ -171,6 +169,7 @@ class StrankaActivity : Activity() {
     private fun ukaz(dily: List<Stranka.Dil>, zeHry: Boolean, cislo: Int, cteni: Long, celkem: Long) {
         val jenHra = Tabulka.jenZHry()
         val chybi = dily.count { it.cesky == null }
+        val vysledek = VysledekStranky(dily.size - chybi, chybi, zeHry)
         zapis("[stránka ${CASTI[cast]}: čtení $cteni ms, celkem $celkem ms, dílů ${dily.size}, z češtiny hry ${dily.size - chybi}, " +
             "${if (jenHra) "nenalezeno" else "online"} $chybi, nejistých ${dily.count { it.nejiste }}]")
         obsah.removeAllViews()
@@ -179,20 +178,21 @@ class StrankaActivity : Activity() {
         else if (jenHra && !zeHry) {
             stav.text = "Máš zapnuté „Jen čeština hry“, ale nevím, kterou češtinu použít. Nic neposílám online."
             obsah.addView(tlacitko("Vybrat češtinu hry") { setResult(VYBRAT_CESTINU); finish() })
-        } else stav.text = popisStavu(dily.size - chybi, chybi, jenHra, zeHry)
+        } else if (jenHra) stav.text = if (chybi == 0) "Všechno je z češtiny hry." else "Z češtiny hry: ${dily.size - chybi}. V ní chybí: $chybi, to zůstalo anglicky."
+        else stav.text = vysledek.stav()
 
-        var zbyva = 0; var nejde = 0
         for (d in dily) {
             val v = Odstavec(d)
             obsah.addView(v, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
             if (d.cesky != null) { v.preklad(d.cesky, null); continue }
             if (jenHra) { v.preklad(null, null); continue }
             v.preklad(null, "Překládám…")
-            zbyva++
             prelozOnline(d.puvodni) { cs, odkud ->
                 if (cislo != pokus) return@prelozOnline
-                if (cs == null) { nejde++; v.preklad(null, "Nepodařilo se přeložit") } else v.preklad(cs, odkud.takeUnless { it == ONLINE && !zeHry })
-                if (--zbyva == 0 && nejde > 0) stav.text = popisStavu(dily.size - chybi, chybi, false, zeHry) + " Nepřeloženo: $nejde."
+                vysledek.pridej(odkud.takeIf { cs != null })
+                // „Přeloženo online“ u odstavce jen tam, kde se míchá s češtinou hry. Jinak to stojí jednou nahoře.
+                if (cs == null) v.preklad(null, "Nepodařilo se přeložit") else v.preklad(cs, odkud.stitek.takeUnless { odkud == VysledekStranky.Odkud.ONLINE && !zeHry })
+                if (vysledek.hotovo) stav.text = vysledek.stav()
             }
         }
         obraz?.let { b ->
@@ -201,22 +201,15 @@ class StrankaActivity : Activity() {
         }
     }
 
-    private fun popisStavu(zeHry: Int, ostatni: Int, jenHra: Boolean, maCestinu: Boolean) = when {
-        jenHra && ostatni == 0 -> "Všechno je z češtiny hry."
-        jenHra -> "Z češtiny hry: $zeHry. V ní chybí: $ostatni, to zůstalo anglicky."
-        !maCestinu -> "Přeloženo online, češtinu téhle hry nemám. Klepnutím na odstavec ukážeš originál."
-        ostatni == 0 -> "Všechno je z češtiny hry. Klepnutím na odstavec ukážeš originál."
-        else -> "Z češtiny hry: $zeHry. Přeloženo online: $ostatni. Klepnutím na odstavec ukážeš originál."
-    }
-
     /** Dlouhý odstavec po kusech. [hotovo] dostane null, když se nepovedl kterýkoli z nich. */
-    private fun prelozOnline(text: String, hotovo: (String?, String) -> Unit) {
+    private fun prelozOnline(text: String, hotovo: (String?, VysledekStranky.Odkud) -> Unit) {
         val kousky = Stranka.kousky(text)
         val casti = arrayOfNulls<String>(kousky.size)
-        var zbyva = kousky.size; var chyba = false; var vTelefonu = false
-        fun dalsi() { if (--zbyva == 0) hotovo(if (chyba) null else casti.joinToString(" "), if (vTelefonu) "Přeložil telefon, bez internetu" else ONLINE) }
+        val zdroje = ArrayList<String>()
+        var zbyva = kousky.size; var chyba = false
+        fun dalsi() { if (--zbyva == 0) hotovo(if (chyba) null else casti.joinToString(" "), VysledekStranky.odkud(zdroje)) }
         for ((i, k) in kousky.withIndex()) prekladac.prelozMimoTabulku(k,
-            { cs -> if (prekladac.zdroj == "tv") vTelefonu = true; casti[i] = cs; if (cs.isBlank()) chyba = true; dalsi() },
+            { cs -> zdroje += prekladac.zdroj; casti[i] = cs; if (cs.isBlank()) chyba = true; dalsi() },
             { chyba = true; dalsi() })
     }
 
