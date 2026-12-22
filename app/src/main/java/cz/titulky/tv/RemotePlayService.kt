@@ -843,15 +843,15 @@ class RemotePlayService : Service() {
                 }
                 zapis("[OCR #$cislo, řádků ${titulek.radku}] ${ctecka.diagnostika}")
                 // [z PlayCaption 0.22] zkrácený / mizející / rozepsaný titulek musí potvrdit druhé čtení
-                if (!stabilitaTitulku.prijmi(text, otiskObrazu, titulek.radku)) {
+                // [Fuki] všechny repliky přesně sedí s češtinou hry → je to titulek a je přečtený správně, na nic se nečeká
+                val znamy = titulek.repliky.isNotEmpty() && titulek.repliky.all(Tabulka::znamaVeta)
+                if (!stabilitaTitulku.prijmi(text, otiskObrazu, titulek.radku, znamy)) {
                     zapis("  → čekám na úplné/potvrzené OCR (${text.length} znaků)")
                     posledniOtisk = null // neúplný výsledek potvrdit dalším OCR, ne až za 3 s
                     return@prectiPosledniTitulek
                 }
                 // nic se nenašlo – zapsat, ať je v záznamu vidět, že se četlo (a jak světlá byla scéna)
                 // [Fuki] krátká celá slova („Hey“, „But“, „No“) jsou titulek, ne prázdné čtení
-                // [Fuki] všechny repliky přesně sedí s češtinou hry → je to titulek a je přečtený správně, na nic se nečeká
-                val znamy = titulek.repliky.isNotEmpty() && titulek.repliky.all(Tabulka::znamaVeta)
                 val prazdny = text.length < 4 && !znamy && !(text.length >= 2 && text.all { it.isLetter() } && Ctecka.anglickeSlovo(text))
                 posledniPrazdne = prazdny && surovy.napoveda == null
                 if (prazdny && surovy.napoveda == null)
@@ -1193,7 +1193,7 @@ class RemotePlayService : Service() {
         posledniVTabulce = vseZTabulky
         // [Fuki] „Jen čeština hry“: co v ní není, se nepřekládá vůbec (žádný Google, AI ani náhled z telefonu).
         // Titulek se čte dál; jakmile se přečte líp a v češtině hry se najde, ukáže se.
-        if (Tabulka.jenTabulka && Tabulka.maTabulkuHry() && !vseZTabulky) {
+        if (Tabulka.jenZHry() && !vseZTabulky) {
             val nalezene = Tabulka.nalezene(repliky)
             if (nalezene.isEmpty()) {
                 zapis("  → není v češtině hry – nepřekládám (Jen čeština hry)")
@@ -1209,7 +1209,7 @@ class RemotePlayService : Service() {
         // [Fuki] úsporný režim: krátké repliky („Yeah.“, „Come on!“) přeloží Google, AI jen delší věty
         val delsi = repliky.sumOf { r -> r.substringAfter(": ", r).trim().split(Regex("\\s+")).size } >= 6
         // [Fuki] hra má nahranou komunitní češtinu → AI vůbec ne (šetří kredit); co v tabulce není, přeloží Google
-        aiBezi = ai.zapnuto && !vseZTabulky && !Tabulka.maTabulkuHry() && (delsi || !AiPrekladac.usporne(this))
+        aiBezi = ai.zapnuto && !Tabulka.jenZHry() && !vseZTabulky && !Tabulka.maTabulkuHry() && (delsi || !AiPrekladac.usporne(this))
         // [Fuki] kdo mluví – podle výšky hlasu ve zvuku z Xboxu (jen nápověda pro AI)
         val hlas = if (naXboxu && HlasMluvciho.zapnuto(this) && System.currentTimeMillis() - HlasMluvciho.posledniData < 3000) HlasMluvciho.odhad() else null
         ai.hlasMluvciho = hlas?.first
@@ -1262,7 +1262,7 @@ class RemotePlayService : Service() {
             if (zbyva == 0 && !(rychle && selhalo)) hotovo(vysledky.filterNotNull().joinToString("\n"))
         }
         repliky.forEachIndexed { i, replika ->
-            val shoda = Regex("^([A-Z][A-Za-z0-9 .'-]{1,24}):\\s*(.+)$").find(replika)
+            val shoda = VyberTitulku.JMENO_A_VETA.find(replika)
             val jmeno = shoda?.groupValues?.get(1)
             val veta = shoda?.groupValues?.get(2) ?: replika
             val ok: (String) -> Unit = { preklad ->
@@ -1550,8 +1550,8 @@ class RemotePlayService : Service() {
      */
     private fun vypadaJakoVeta(text: String): Boolean {
         val prvni = text.lineSequence().first()
-        val maJmeno = Regex("^[A-Z][A-Za-z0-9 .'-]{1,24}:\\s*\\S").containsMatchIn(prvni)
-        val bezJmena = Regex("^[A-Z][A-Za-z0-9 .'-]{1,24}:\\s*(.+)$").find(prvni)?.groupValues?.get(1) ?: text
+        val maJmeno = VyberTitulku.JMENO_CELE.containsMatchIn(prvni)
+        val bezJmena = VyberTitulku.JMENO_CELE.find(prvni)?.groupValues?.get(1) ?: text
         val znakyMenu = text.count { it == '/' || it == '(' || it == '|' || it == '[' }
         if (znakyMenu >= 2) return false
         if (maJmeno) return true
@@ -2169,13 +2169,14 @@ class RemotePlayService : Service() {
                     if (nazev == null || nazev == hraNaXboxu) return@post
                     hraNaXboxu = nazev
                     zapis("[Xbox: hraje se $nazev]")
+                    // Předat i během načítání češtin: název si zapamatují a po načtení se podle něj vybere. Bez shody
+                    // zůstanou v používání všechny (Xbox může hlásit jinou hru, než se hraje).
+                    val t = Tabulka.nastavHru(nazev)
                     if (Tabulka.pocet > 0) {
-                        val t = Tabulka.nastavHru(nazev)
-                        // [Fuki] bez shody nechat všechny tabulky (Xbox může hlásit jinou hru, než se hraje)
-                        if (t == null) Tabulka.vsechny()
                         zapis(if (t != null) "[tabulka pro tuto hru: $t]" else "[pro tuto hru tabulka není – používám všechny]")
                     }
                     if (Tabulka.maTabulkuHry()) zapis("[AI vypnutá – hra má nahranou češtinu, zbytek přeloží Google]")
+                    else if (Tabulka.jenZHry()) zapis("[k téhle hře čeština není a je zapnuté Jen čeština hry – online se nic nepřekládá]")
                     else if (ai.zapnuto) ai.znamaHra(nazev, nast.jazykNeboCs)
                 }
             }.apply { isDaemon = true; name = "hra-xbox" }.start()

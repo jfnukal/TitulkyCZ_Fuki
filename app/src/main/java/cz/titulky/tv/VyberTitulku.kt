@@ -15,14 +15,24 @@ internal data class OcrRadek(
 
 /** Geometrická část původní čtečky, kterou lze přehrávat nad výsledky OCR bez zařízení. */
 internal object VyberTitulku {
-    val JMENO = Regex("^[A-Z][A-Za-z0-9 .'-]{1,24}:\\s")
+    /**
+     * Jméno mluvčího před dvojtečkou, na jednom místě pro čtení, hledání v češtině i překlad.
+     * [Fuki] I jednopísmenné („M: No!“, „Q: Right.“). A, B, X a Y ne: to jsou tlačítka ovladače („A: Select“).
+     */
+    private const val JMENO_VZOR = "(?:[A-Z][A-Za-z0-9 .'-]{1,24}|[C-WZ])"
+    val JMENO = Regex("^$JMENO_VZOR:\\s")
+    /** Skupina 1 = replika bez jména. */
+    val JMENO_CELE = Regex("^$JMENO_VZOR:\\s*(.+)$")
+    /** Skupina 1 = jméno, 2 = replika. */
+    val JMENO_A_VETA = Regex("^($JMENO_VZOR):\\s*(.+)$")
+    private val JEDNO_PISMENO = Regex("[C-WZ]:")
 
     fun pocetSlov(text: String) = text.split(Regex("\\s+")).count { it.count(Char::isLetter) >= 2 }
 
     /** [znama] = věta je přesně v češtině hry: projde i kratší než tři písmena („No!“). */
     fun radky(kusy: List<OcrKus>, sirka: Int, znama: (String) -> Boolean = { false }, upravJmeno: (String) -> String): List<OcrRadek> {
         val radky = mutableListOf<MutableList<OcrKus>>()
-        for (k in kusy.filter { it.text.count(Char::isLetter) >= 2 }.sortedBy { it.top }) {
+        for (k in kusy.filter { it.text.count(Char::isLetter) >= 2 || JEDNO_PISMENO.matches(it.text.trim()) }.sortedBy { it.top }) {
             val posledni = radky.lastOrNull()
             if (posledni != null && k.stred in (posledni.minOf { it.top }..posledni.maxOf { it.bottom })) posledni += k
             else radky += mutableListOf(k)

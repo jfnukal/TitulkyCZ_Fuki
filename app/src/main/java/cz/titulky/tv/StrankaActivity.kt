@@ -115,6 +115,8 @@ class StrankaActivity : Activity() {
 
     private fun sejmi() {
         val cislo = ++pokus
+        // Starou stránku zapomenout: přepnutí Vlevo/Vpravo při čekání by ji přečetlo znovu a nový snímek by se zahodil.
+        obraz = null
         obsah.removeAllViews()
         if (!RemotePlayService.bezi) { stav.text = "Telefon teď nemá obraz ze hry. Počkej, až se připojí, a dej Sejmout znovu."; return }
         stav.text = "Čtu obrazovku hry…"
@@ -159,7 +161,7 @@ class StrankaActivity : Activity() {
     // ---------------------------------------------------------------- stránka
 
     private fun ukaz(dily: List<Stranka.Dil>, zeHry: Boolean, cislo: Int, cteni: Long, celkem: Long) {
-        val jenHra = Tabulka.jenTabulka
+        val jenHra = Tabulka.jenZHry()
         val chybi = dily.count { it.cesky == null }
         zapis("[stránka ${CASTI[cast]}: čtení $cteni ms, celkem $celkem ms, dílů ${dily.size}, z češtiny hry ${dily.size - chybi}, " +
             "${if (jenHra) "nenalezeno" else "online"} $chybi, nejistých ${dily.count { it.nejiste }}]")

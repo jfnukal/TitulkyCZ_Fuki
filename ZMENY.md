@@ -10,6 +10,11 @@ Při každé nové verzi se zvýší číslo v `app/build.gradle.kts` (versionCo
 - **Krátké úkoly v rohu** („Meet Moneypenny“) se ukážou, když je zná čeština hry. Dřív je zahodil filtr, protože v nich není žádné běžné anglické slovo.
 - **Dopis v rámečku** se nezahodí kvůli třem špatně přečteným slovům. Když se dopis nepodaří přeložit, nezůstane na projektoru viset ten předchozí.
 
+- **„Jen čeština hry“ platí vždycky.** Když aplikace hru nepoznala nebo k ní čeština nebyla, posílala titulky do Googlu a AI i se zapnutou volbou. Teď ne a karta Hraje se řekne proč. Volba „Nepoužívat – překládá AI a Google“ má přednost.
+- **Čeština se vybere i tehdy, když Xbox ohlásí hru dřív, než se načte.** Vybere se znovu i po přejmenování češtiny.
+- **M a Q z Bonda** jsou mluvčí jako ostatní. Dřív se jejich replika přilepila k předchozí.
+- **Rozdělaná věta nepřeskočí do jiné hry**, krátká známá věta („Oh no!“ a hned „No!“) nečeká na druhé čtení a zmizelá nabídka nebo dopis se na projektor nevrátí.
+
 ## 0.20.1-fuki58
 - **Co přesně sedí s češtinou hry, se ukáže.** Krátké „No!“ a „Go!“ se dřív zahodily jako prázdné čtení a „Get down.“ jako úkol mise. Taková věta už ani nečeká na ostřejší snímek.
 - **Dvě skoro stejné věty za sebou** („Thanks, mate.“ a hned „Thanks, Kate.“) se poznají jako dvě, když jsou obě v češtině hry.

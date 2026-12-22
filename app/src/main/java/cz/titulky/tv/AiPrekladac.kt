@@ -309,10 +309,9 @@ class AiPrekladac(context: Context, private val zapis: (String) -> Unit) {
                     nazevHry = nazev
                     log("[AI: hra = $nazev – profil připraven]")
                     // [Fuki] tabulka hotových překladů jen pro tuhle hru
-                    if (Tabulka.pocet > 0) {
-                        val t = Tabulka.nastavHru(nazev)
-                        log(if (t != null) "[tabulka pro tuto hru: $t]" else "[pro tuto hru tabulka není – tabulky vypnuty]")
-                    }
+                    // i když se češtiny ještě načítají: název si zapamatují a vyberou se podle něj hned po načtení
+                    val t = Tabulka.nastavHru(nazev)
+                    if (Tabulka.pocet > 0) log(if (t != null) "[tabulka pro tuto hru: $t]" else "[pro tuto hru tabulka není – používám všechny]")
                     runCatching { File(appContext.filesDir, "profil_hry.txt").writeText(odpoved) }
                 }
             } catch (e: Exception) {
@@ -395,7 +394,7 @@ class AiPrekladac(context: Context, private val zapis: (String) -> Unit) {
         fun kvalitne(c: Context): Boolean = prefs(c).getBoolean(PREF_KVALITNE, true)
         fun usporne(c: Context): Boolean = prefs(c).getBoolean(PREF_USPORNE, false)
 
-        private val JMENO = Regex("^([A-Z][A-Za-z0-9 .'-]{1,24}):\\s*")
+        private val JMENO = VyberTitulku.JMENO_A_VETA
         private val JAZYKY = mapOf(
             "cs" to "Czech", "sk" to "Slovak", "de" to "German", "pl" to "Polish",
             "fr" to "French", "es" to "Spanish", "it" to "Italian"

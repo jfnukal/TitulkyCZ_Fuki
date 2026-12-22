@@ -120,6 +120,25 @@ class TabulkaTest {
     }
 
     /** Mluví dva naráz a jedna replika v češtině hry není. */
+    /** „Jen čeština hry“ zakazuje online i u nepoznané hry. Přednost má jen výslovné „Nepoužívat – překládá AI a Google“. */
+    @Test fun jenCestinaHryPlatiVzdycky() {
+        try {
+            assertFalse(Tabulka.jenZHry())
+            Tabulka.jenTabulka = true
+            assertFalse("hra není poznaná", Tabulka.maTabulkuHry()); assertTrue(Tabulka.jenZHry())
+            Tabulka.volba = soubor; assertTrue(Tabulka.jenZHry())
+            Tabulka.volba = Tabulka.VYPNUTO; assertFalse(Tabulka.jenZHry())
+        } finally { Tabulka.volba = Tabulka.AUTO; Tabulka.jenTabulka = false }
+    }
+
+    @Test fun jednopismennaJmena() {
+        try {
+            Tabulka.volba = soubor
+            for (v in listOf("M: No!", "Q: No!")) assertTrue(v, Tabulka.znamaVeta(v))
+            assertFalse("tlačítko ovladače", Tabulka.znamaVeta("A: No!"))
+        } finally { Tabulka.volba = Tabulka.AUTO }
+    }
+
     @Test fun jenNalezeneRepliky() {
         assertEquals(listOf(0), Tabulka.nalezene(listOf("Bond: Sounds good.", "M: This line is not there at all.")))
         assertEquals(listOf(0, 1), Tabulka.nalezene(listOf("Sounds good.", "Bond: Right.")))

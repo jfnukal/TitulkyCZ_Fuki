@@ -527,6 +527,6 @@ class Ctecka {
                 "|[\u24E7\u24C4\u25B3\u25A1\u2715\u25CB\u24CE\u24CF]"
         )
         /** Totéž, ale vrátí text za jménem (skupina 1). */
-        val JMENO_CELE = Regex("^[A-Z][A-Za-z0-9 .'-]{1,24}:\\s*(.+)$")
+        val JMENO_CELE = VyberTitulku.JMENO_CELE
     }
 }
