@@ -88,8 +88,6 @@ class RemotePlayService : Service() {
     private var zmenaOd = 0L
     private var posledniCteniKdy = 0L
     private val cteni = PlatnostCteni()
-    /** Poslední titulek s hotovým překladem (nejen s rychlým náhledem z telefonu). */
-    private var posledniHotovy = 0L
     /** Pořadí posledního zpracovaného / ukázaného snímku – starší výsledky se zahodí. */
     private var posledniVysledek = 0L
     private var posledniUkazany = 0L
@@ -496,14 +494,15 @@ class RemotePlayService : Service() {
         if (telefon || obrazPresGl) {
             zapis(if (telefon) "[obraz: OpenGL (telefon)]" else "[obraz: OpenGL (televize)]")
             val g = GlSnimac(sirkaStreamu, vyskaStreamu) { gl ->
+                val cislo = cteni.dalsi()
                 try {
                     val volna = volnaCteckaProSnimek()
-                    if (volna != null) zpracuj(volna, sirkaStreamu.toFloat(), vyskaStreamu.toFloat()) { vyrezZGl(gl) }
+                    if (volna != null) zpracuj(volna, cislo, sirkaStreamu.toFloat(), vyskaStreamu.toFloat()) { vyrezZGl(gl) }
                 } catch (e: Throwable) { chybaObrazu(e) }
                 // volby odpovědí (žlutý rámeček) – vlastní čtečka, titulky nijak nebrzdí
-                if (Volby.zapnuto) runCatching { ctiVolby(gl) }.onFailure { zapis("[CHYBA volby: ${it.message}]") }
+                if (Volby.zapnuto) runCatching { ctiVolby(gl, cislo) }.onFailure { zapis("[CHYBA volby: ${it.message}]") }
                 // [Fuki] tip / tutoriál v rohu obrazu (RDR2 vlevo nahoře)
-                if (nast.napovedy) runCatching { ctiTip(gl.sirka, gl.vyska) { x, y, w, h -> gl.precti(x, y, w, h) } }
+                if (nast.napovedy) runCatching { ctiTip(cislo, gl.sirka, gl.vyska) { x, y, w, h -> gl.precti(x, y, w, h) } }
             }
             plocha = g.start()
             snimac = g
@@ -512,9 +511,10 @@ class RemotePlayService : Service() {
             reader = r
             r.setOnImageAvailableListener({ ir ->
                 try {
+                    val cislo = cteni.dalsi()
                     ir.acquireLatestImage()?.let { img ->
                         val volna = volnaCteckaProSnimek()
-                        if (volna != null) zpracuj(img, volna) else img.close()
+                        if (volna != null) zpracuj(img, volna, cislo) else img.close()
                     }
                 } catch (e: Throwable) { chybaObrazu(e) }
             }, bg)
@@ -662,16 +662,16 @@ class RemotePlayService : Service() {
     }
 
     /** Vezme snímek, vyřízne spodní část (titulky), přečte, přeloží, ukáže. */
-    private fun zpracuj(img: android.media.Image, c: Int) =
-        zpracuj(c, img.width.toFloat(), img.height.toFloat()) {
+    private fun zpracuj(img: android.media.Image, c: Int, cislo: Long) =
+        zpracuj(c, cislo, img.width.toFloat(), img.height.toFloat()) {
             try { vyrizni(img) } finally { img.close() }
         }
 
-    private fun zpracuj(c: Int, sirkaObrazu: Float, vyskaObrazu: Float, ziskejVyrez: () -> Vyrez) {
+    /** [cislo] z [cteni] se bere hned při převzetí snímku, ne až tady: než na něj přijde řada, může se změnit hra. */
+    private fun zpracuj(c: Int, cislo: Long, sirkaObrazu: Float, vyskaObrazu: Float, ziskejVyrez: () -> Vyrez) {
         obsazeno[c].set(true)
         val zacatek = System.currentTimeMillis()
         obsazenoOd[c] = zacatek
-        val cislo = cteni.dalsi()
         val ctecka = ctecky[c]
         val rucni = rucniOblast()
         // jiná oblast než minule (zapnul/vypnul/posunul modrý rámeček) → zapomenout naučené pruhy
@@ -686,6 +686,7 @@ class RemotePlayService : Service() {
         val odX = if (rucni != null) (sirkaObrazu * rucni[0]).toInt().and(1.inv()).toFloat() else sirkaObrazu * (1 - STRED_SIRKA) / 2
         val odY = if (rucni != null) (vyskaObrazu * rucni[1]).toInt().and(1.inv()).toFloat() else vyskaObrazu * (1 - SPODNI_CAST)
         val vyrez = try { ziskejVyrez() } catch (e: Throwable) { obsazeno[c].set(false); throw e }
+        if (!cteni.plati(cislo)) { obsazeno[c].set(false); return } // čekal ve frontě a mezitím se změnila hra
         // na obrazovce se nic nezměnilo (pořád stejný titulek) → nečíst znovu,
         // čtečka je pak volná a nový titulek přečte hned, jak se objeví
         val otisk = otisk(vyrez)
@@ -1151,7 +1152,7 @@ class RemotePlayService : Service() {
             if (!dobry && dobryHotov) return     // rychlý překlad přišel až po dobrém → nic
             if (!zAi && aiHotov) return          // [Fuki] AI (lepší) už je venku → Google ani náhled nepřepíše
             if (dobry && !dobryHotov) dobryKdy = System.currentTimeMillis()
-            if (dobry) { dobryHotov = true; posledniHotovy = cislo }
+            if (dobry) dobryHotov = true
             if (zAi) aiHotov = true
             posledniUkazany = cislo
             ukazCesky(cesky, box, radku, barvy, online = !zTabulky)
@@ -1258,6 +1259,7 @@ class RemotePlayService : Service() {
     /** Na obrazovce svítí titulek z Googlu nebo AI. Vydrží i chvíli po zmizení anglického, proto nestačí [prectenoPosledne]. */
     private var ukazanOnline = false
     private val schovatCesky = Runnable { ukazanOnline = false; ukaz("", 0) }
+    private fun schovejHned() { ui.removeCallbacks(schovatCesky); ukazanoKdy = 0L; schovatCesky.run() }
 
     private fun ukazCesky(cesky: String, box: FloatArray?, radku: Int, barvyJmen: IntArray, online: Boolean) {
         ui.removeCallbacks(schovatCesky)
@@ -1673,12 +1675,12 @@ class RemotePlayService : Service() {
     private var tipPosledni = ""
     private var tipPrazdnych = 0
 
-    private fun ctiTipXbox(f: org.webrtc.VideoFrame) {
+    private fun ctiTipXbox(f: org.webrtc.VideoFrame, cislo: Long) {
         val ted = System.currentTimeMillis()
         if ((tipCtu && ted - tipOd < 3000) || ted < tipDalsi || pozastaveno) return
         val i = f.buffer.toI420() ?: return
         try {
-            ctiTip(i.width, i.height) { x, y, w, h ->
+            ctiTip(cislo, i.width, i.height) { x, y, w, h ->
                 val px = IntArray(w * h)
                 for (r in 0 until h) for (c in 0 until w) {
                     val yy = (i.dataY.get((y + r) * i.strideY + x + c).toInt() and 255) - 16
@@ -1698,7 +1700,7 @@ class RemotePlayService : Service() {
      * Čte roh obrazu s tipy (vlastní čtečka; na TV jen jednou za 1,5 s, ať nebrzdí titulky).
      * Celý tip se přeloží jako jedna věta (tabulka hry ho obvykle zná) a ukáže se přes anglický.
      */
-    private fun ctiTip(sirka: Int, vyska: Int, precti: (Int, Int, Int, Int) -> IntArray) {
+    private fun ctiTip(cislo: Long, sirka: Int, vyska: Int, precti: (Int, Int, Int, Int) -> IntArray) {
         val ted = System.currentTimeMillis()
         if ((tipCtu && ted - tipOd < 3000) || ted < tipDalsi || pozastaveno) return
         tipDalsi = ted + if (telefon) 400 else 1200
@@ -1719,7 +1721,6 @@ class RemotePlayService : Service() {
         val bmp = Bitmap.createScaledBitmap(Bitmap.createBitmap(barvy, w, h, Bitmap.Config.ARGB_8888), w * 2, h * 2, true)
         tipCtu = true
         tipOd = ted
-        val verze = Tabulka.verze
         cteckaTipu.prectiVolby(bmp, { radky ->
             tipCtu = false
             // jen souvislý blok řádků od nejvyššího (tip), bez rozházeného textu pod ním
@@ -1739,7 +1740,10 @@ class RemotePlayService : Service() {
                 o[1] + blok.minOf { it.second.top } / 2f / vyska,
                 o[0] + blok.maxOf { it.second.right } / 2f / sirka,
                 o[1] + blok.maxOf { it.second.bottom } / 2f / vyska) else null
-            ui.post { if (verze == Tabulka.verze) zpracujTip(if (tip) text else "", box, blok.size, roh) }
+            ui.post {
+                // snímek je ještě z předchozí hry → zapomenout i jeho otisk, ať se stejný obraz přečte znovu
+                if (cteni.plati(cislo)) zpracujTip(if (tip) text else "", box, blok.size, roh) else tipOtisk[roh] = 0L
+            }
         }, { tipCtu = false })
     }
 
@@ -1810,21 +1814,24 @@ class RemotePlayService : Service() {
         if (posledniNapoveda.isNotEmpty()) ukazNapovedu("", null)
         posledniNapoveda = ""; bezNapovedy = 0
         // Online titulek, který ještě svítí nebo čeká na přečtení nahlas, po zapnutí zákazu taky pryč
-        if (Tabulka.jenZHry()) {
-            if (ukazanOnline) { ui.removeCallbacks(hlasTed); ui.removeCallbacks(schovatCesky); schovatCesky.run() }
-            // co je pořád na obrazovce, přečíst znovu: část může být v češtině hry
-            if (!posledniVTabulce) prectenoPosledne = ""
-        }
+        if (Tabulka.jenZHry() && ukazanOnline) { ui.removeCallbacks(hlasTed); schovejHned() }
         prectiZnovu()
     }
     private val poZmeneHry: () -> Unit = { cteni.zneplatni(); ui.post { zapomenPreklady() } }
 
-    /** Titulek se začal překládat a kvůli změně se neukáže → když je pořád na obrazovce, přečíst ho znovu. */
+    /**
+     * Změnila se čeština nebo zákaz → titulek, který je pořád na obrazovce, přečíst a přeložit znovu, i když už svítí hotový:
+     * stejná anglická věta teď může mít jiný překlad. Do té doby zůstane vidět ten dosavadní, nahlas se stejná věta neopakuje.
+     */
     private fun prectiZnovu() {
-        if (posledniHotovy >= posledniPrekladany || prectenoPosledne.isEmpty()) return
+        if (prectenoPosledne.isEmpty()) return
         prectenoPosledne = ""
         posledniOtisk = null
-        schovejCesky() // předchozí český titulek by jinak zůstal svítit, jeho konec hlídá [prectenoPosledne]
+        spojeniVety.znovu()
+        hlasZnovu = true
+        // nový překlad to zruší; kdyby anglický titulek mezitím zmizel, konec by už nikdo nepohlídal
+        ui.removeCallbacks(schovatCesky)
+        ui.postDelayed(schovatCesky, 1500)
     }
 
     /**
@@ -1841,23 +1848,26 @@ class RemotePlayService : Service() {
         synchronized(dialogy) { dialogy.clear() }
         synchronized(napovedy) { napovedy.clear() }
         posledniOtisk = null
-        prectiZnovu()
+        // i hotový překlad patří předchozí hře. Stejná anglická věta („Right.“) může být v nové hře přeložená jinak.
+        prectenoPosledne = ""
+        hlasZnovu = false
+        schovejHned()
     }
     private var volbyPosledni: List<String> = emptyList()
     private var volbyVybrana = -1
     private var volbyPrazdneOd = 0L
 
     /** Volá se na vlákně GL u každého snímku, když je rámeček voleb zapnutý. */
-    private fun ctiVolby(gl: GlSnimac) = ctiVolby(gl.sirka, gl.vyska) { x, y, w, h -> gl.precti(x, y, w, h) }
+    private fun ctiVolby(gl: GlSnimac, cislo: Long) = ctiVolby(cislo, gl.sirka, gl.vyska) { x, y, w, h -> gl.precti(x, y, w, h) }
 
     /** Žlutý rámeček u Xboxu: barvy oblasti ze snímku WebRTC (I420 → RGB). */
-    private fun ctiVolbyXbox(f: org.webrtc.VideoFrame) {
+    private fun ctiVolbyXbox(f: org.webrtc.VideoFrame, cislo: Long) {
         val ted = System.currentTimeMillis()
         if (volbyCtu && ted - volbyOd < 3000) return
         if (ted < volbyDalsi || pozastaveno) return
         val i = f.buffer.toI420() ?: return
         try {
-            ctiVolby(i.width, i.height) { x, y, w, h ->
+            ctiVolby(cislo, i.width, i.height) { x, y, w, h ->
                 val px = IntArray(w * h)
                 for (r in 0 until h) for (c in 0 until w) {
                     val yy = (i.dataY.get((y + r) * i.strideY + x + c).toInt() and 255) - 16
@@ -1873,7 +1883,7 @@ class RemotePlayService : Service() {
         } finally { i.release() }
     }
 
-    private fun ctiVolby(sirka: Int, vyska: Int, precti: (Int, Int, Int, Int) -> IntArray) {
+    private fun ctiVolby(cislo: Long, sirka: Int, vyska: Int, precti: (Int, Int, Int, Int) -> IntArray) {
         val ted = System.currentTimeMillis()
         if (volbyCtu && ted - volbyOd < 3000) return
         if (ted < volbyDalsi || pozastaveno) return
@@ -1896,13 +1906,12 @@ class RemotePlayService : Service() {
         val bmp = Bitmap.createScaledBitmap(Bitmap.createBitmap(barvy, w, h, Bitmap.Config.ARGB_8888), w * 2, h * 2, true)
         volbyCtu = true
         volbyOd = ted
-        val verze = Tabulka.verze
         cteckaVoleb.prectiVolby(bmp, { radky ->
             volbyCtu = false
             val boxy = radky.map { val r = it.second; android.graphics.Rect(r.left / 2, r.top / 2, r.right / 2, r.bottom / 2) }
             val vybrana = runCatching { zvyraznena(boxy, barvy, w, h) }.getOrDefault(-1)
             ui.post {
-                if (verze != Tabulka.verze) return@post // snímek je ještě z předchozí hry
+                if (!cteni.plati(cislo)) { volbyOtisk = 0L; return@post } // snímek je ještě z předchozí hry
                 when {
                     Volby.rezimText -> zpracujText(radky.map { it.first }, otiskTextu)
                     Volby.rezimMenu -> zpracujMenu(radky.map { it.first })
@@ -2232,6 +2241,8 @@ class RemotePlayService : Service() {
     private var hlasCislo = -1L
     private var hlasMluveno = -1L
     private var hlasText = ""
+    /** Titulek se čte znovu kvůli změně češtiny: když vyjde stejně, neříkat ho podruhé. */
+    private var hlasZnovu = false
     private val hlasTed = Runnable {
         if (hlasCislo <= hlasMluveno || !cteni.plati(hlasCislo)) return@Runnable
         hlasMluveno = hlasCislo
@@ -2249,6 +2260,9 @@ class RemotePlayService : Service() {
         if (!Hlas.zapnuto(this) || text.isBlank()) return
         if (cislo < hlasCislo || cislo <= hlasMluveno) return
         if (cislo == hlasCislo && !zAi) return
+        val opakovany = hlasZnovu && hlasMluveno == hlasCislo && text == hlasText
+        hlasZnovu = false
+        if (opakovany) { hlasCislo = cislo; hlasMluveno = cislo; return }
         hlasCislo = cislo
         hlasText = text
         ui.removeCallbacks(hlasTed)
@@ -2358,10 +2372,11 @@ class RemotePlayService : Service() {
 
     /** Snímek z Xboxu (vlákno dekodéru WebRTC): vyříznout oblast titulků a číst na vlákně služby. */
     private fun snimekXbox(f: org.webrtc.VideoFrame) {
+        val cislo = cteni.dalsi()
         stranka.vyrid { celySnimek(f) }?.let { e -> ui.post { zapis("[CHYBA stránka, snímek: ${e.message}]") } }
         // žlutý rámeček (volby, menu) – vlastní čtečka, titulky nijak nebrzdí
-        if (Volby.zapnuto) runCatching { ctiVolbyXbox(f) }.onFailure { e -> ui.post { zapis("[CHYBA volby Xbox: ${e.message}]") } }
-        if (nast.napovedy) runCatching { ctiTipXbox(f) }
+        if (Volby.zapnuto) runCatching { ctiVolbyXbox(f, cislo) }.onFailure { e -> ui.post { zapis("[CHYBA volby Xbox: ${e.message}]") } }
+        if (nast.napovedy) runCatching { ctiTipXbox(f, cislo) }
         try {
             val volna = volnaCteckaProSnimek() ?: return
             obsazeno[volna].set(true)
@@ -2369,7 +2384,7 @@ class RemotePlayService : Service() {
             val w = f.rotatedWidth.toFloat(); val h = f.rotatedHeight.toFloat()
             val v = try { vyrezZI420(f) } catch (e: Throwable) { obsazeno[volna].set(false); throw e }
             bg.post {
-                try { zpracuj(volna, w, h) { v } } catch (e: Throwable) { chybaObrazu(e) }
+                try { zpracuj(volna, cislo, w, h) { v } } catch (e: Throwable) { chybaObrazu(e) }
             }
         } catch (e: Throwable) { chybaObrazu(e) }
     }

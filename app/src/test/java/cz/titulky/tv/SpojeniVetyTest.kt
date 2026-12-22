@@ -41,6 +41,26 @@ class SpojeniVetyTest {
         val dve = listOf("Yes.", "no."); spoj("We need to", 60_000); assertSame(dve, s.spoj(dve, 60_500, false))
     }
 
+    /** Změna češtiny uprostřed věty: titulek na obrazovce se přečte znovu a druhá půlka nesmí přijít o první. */
+    @Test fun znovuPrecteny() {
+        spoj("We need to", 1000); assertEquals("We need to find the key.", spoj("find the key.", 2000))
+        s.znovu(); s.videno(2500); assertEquals("We need to find the key.", spoj("find the key.", 2600))
+        spoj("We are done.", 10_000); spoj("we need to", 10_500)
+        s.znovu(); assertEquals("we need to", spoj("we need to", 10_800))
+        assertEquals("dál se spojuje normálně", "we need to find the key.", spoj("find the key.", 11_500))
+        // napoprvé se nespojil (přišel pozdě), nesmí se spojit ani při novém čtení
+        spoj("We need to", 20_000); assertEquals("find the key.", spoj("find the key.", 24_000))
+        s.znovu(); assertEquals("find the key.", spoj("find the key.", 24_300))
+    }
+
+    /** Od Codexu: snímek z A čekal ve frontě a číslo dostal až po přepnutí na B. Číslo se bere při převzetí. */
+    @Test fun snimekVeFronte() {
+        val p = PlatnostCteni(); val fronta = ArrayDeque<() -> Boolean>()
+        fun prevezmi() { val c = p.dalsi(); fronta += { p.plati(c) } }
+        prevezmi(); p.zneplatni(); prevezmi()
+        assertFalse("snímek z A", fronta.removeFirst()()); assertTrue("snímek z B", fronta.removeFirst()())
+    }
+
     /** Od Codexu: překlad z hry A doběhl až po přepnutí na B. */
     @Test fun zmenaHryZneplatniRozdelane() {
         val p = PlatnostCteni()

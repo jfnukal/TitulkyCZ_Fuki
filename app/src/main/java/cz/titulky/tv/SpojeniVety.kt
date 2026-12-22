@@ -18,6 +18,8 @@ internal class SpojeniVety {
     /** Mezi dvěma titulky bylo něco jiného → další už není pokračování. */
     fun preruseno() { predchozi = null }
     fun muzePokracovat(ted: Long) = predchozi != null && ted - videnKdy < 2500
+    /** Poslední titulek se přečte znovu od začátku: byl-li spojený s předchozím, ať se spojí zase, a nikdy ne sám se sebou. */
+    fun znovu() { predchozi = if (spojeno) predPred else null }
     /** Jiná hra: její první replika nenavazuje na poslední z té předchozí, ani při opravě čtení. */
     fun zapomen() { predchozi = null; predPred = null; spojeno = false; predchoziKdy = 0L; videnKdy = 0L }
 
