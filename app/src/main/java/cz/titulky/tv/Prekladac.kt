@@ -106,15 +106,19 @@ class Prekladac(context: android.content.Context? = null, cilovy: String = "cs")
     @Volatile var zdroj = ""
         private set
 
-    /** Když Google selže, chvíli ho nezkoušet (ať každá věta nečeká na chybu). */
-    @Volatile private var googlePauzaDo = 0L
-    @Volatile private var edgePauzaDo = 0L
-    @Volatile private var myMemoryPauzaDo = 0L
     @Volatile private var edgeToken: String? = null
     @Volatile private var edgeTokenDo = 0L
     /** Kolikrát Google selhal (pro záznam). */
     @Volatile var chybGooglu = 0
         private set
+    // 1) Google: 2 pokusy, udržované spojení mohl mezitím zavřít. 2) Microsoft (překladač z prohlížeče Edge), bez registrace.
+    // 3) MyMemory: veřejná služba zdarma, denní limit.
+    private val sluzbaGoogle = OnlinePreklad.Sluzba("google", 2, 30_000L, { chybGooglu++ }) { google(it) }
+    private val online = OnlinePreklad(listOf(
+        sluzbaGoogle,
+        OnlinePreklad.Sluzba("microsoft", 2, 60_000L) { t -> runCatching { edge(t) }.getOrNull().also { if (it.isNullOrBlank()) edgeToken = null } },
+        OnlinePreklad.Sluzba("mymemory", 1, 5 * 60_000L) { myMemory(it) },
+    ), zakaz = { Tabulka.jenZHry() })
 
     /** Stáhne jazykový balíček pro záložní překlad v televizi (jen poprvé). */
     fun priprav(hotovo: () -> Unit, chyba: (String) -> Unit) {
@@ -136,7 +140,7 @@ class Prekladac(context: android.content.Context? = null, cilovy: String = "cs")
     /** [Fuki] Jen paměť a překladače, bez češtiny hry (tu už volající prohledal). */
     fun prelozMimoTabulku(text: String, hotovo: (String) -> Unit, chyba: (String) -> Unit) {
         // společné hrdlo všech překladů mimo češtinu hry: se zákazem odsud nic neodejde, ani z paměti dřívějších překladů
-        if (Tabulka.jenZHry()) { chyba("není v češtině hry"); return }
+        if (Tabulka.jenZHry()) { chyba(NENI_VE_HRE); return }
         val vstup = upravSlang(text.trim())
         if (vstup.isEmpty()) { hotovo(""); return }
         cache.get(vstup)?.let { zdroj = "paměť"; hotovo(it); return }
@@ -144,31 +148,15 @@ class Prekladac(context: android.content.Context? = null, cilovy: String = "cs")
         if (zavreno) { chyba("překladač zavřený"); return }
 
         if (runCatching { sit.execute {
-            val ted = System.currentTimeMillis()
-            var vysledek: String? = null
-            var odkud = ""
-            // 1) Google – 2 pokusy (udržované spojení mohl Google mezitím zavřít)
-            if (ted >= googlePauzaDo) {
-                vysledek = runCatching { google(vstup) }.getOrNull() ?: runCatching { google(vstup) }.getOrNull()
-                if (vysledek.isNullOrBlank()) { googlePauzaDo = ted + 30_000L; chybGooglu++ } else odkud = "google"
-            }
-            // 2) Microsoft (překladač z prohlížeče Edge) – bez registrace
-            if (vysledek.isNullOrBlank() && ted >= edgePauzaDo) {
-                vysledek = runCatching { edge(vstup) }.getOrNull() ?: runCatching { edgeToken = null; edge(vstup) }.getOrNull()
-                if (vysledek.isNullOrBlank()) edgePauzaDo = ted + 60_000L else odkud = "microsoft"
-            }
-            // 3) MyMemory – veřejná služba zdarma, bez registrace (denní limit)
-            if (vysledek.isNullOrBlank() && ted >= myMemoryPauzaDo) {
-                vysledek = runCatching { myMemory(vstup) }.getOrNull()
-                if (vysledek.isNullOrBlank()) myMemoryPauzaDo = ted + 5 * 60_000L else odkud = "mymemory"
-            }
-            val hotovyText = vysledek
+            val v = online.preloz(vstup)
             ui.post {
-                if (!hotovyText.isNullOrBlank()) {
-                    zdroj = odkud
-                    cache.put(vstup, hotovyText)
-                    ulozDoPameti(vstup, hotovyText)
-                    hotovo(hotovyText)
+                if (Tabulka.jenZHry()) chyba(NENI_VE_HRE)
+                else if (v.zakazano) prelozMimoTabulku(text, hotovo, chyba) // zákaz se mezitím zase vypnul
+                else if (v.text != null) {
+                    zdroj = v.odkud
+                    cache.put(vstup, v.text)
+                    ulozDoPameti(vstup, v.text)
+                    hotovo(v.text)
                 } else {
                     // nic online nejde → překlad v televizi
                     prelozZalozne(vstup, hotovo, chyba)
@@ -182,13 +170,13 @@ class Prekladac(context: android.content.Context? = null, cilovy: String = "cs")
         val vstup = upravSlang(text.trim())
         if (vstup.isEmpty()) { hotovo(""); return }
         Tabulka.preloz(text.trim())?.let { hotovo(it); return }
-        if (Tabulka.jenZHry()) { chyba("není v češtině hry"); return }
+        if (Tabulka.jenZHry()) { chyba(NENI_VE_HRE); return }
         // když už Google tuhle větu znal, vrátit rovnou dobrý překlad
         cache.get(vstup)?.let { hotovo(it); return }
         if (zavreno) { chyba("překladač zavřený"); return }
         runCatching {
             translator.translate(vstup)
-                .addOnSuccessListener { hotovo(it) }
+                .addOnSuccessListener { if (Tabulka.jenZHry()) chyba(NENI_VE_HRE) else hotovo(it) }
                 .addOnFailureListener { chyba(it.message ?: "Neznámá chyba") }
         }.onFailure { chyba(it.message ?: "překladač zavřený") }
     }
@@ -202,7 +190,7 @@ class Prekladac(context: android.content.Context? = null, cilovy: String = "cs")
         if (zavreno) { chyba("překladač zavřený"); return }
         runCatching {
             translator.translate(vstup)
-                .addOnSuccessListener { cesky -> zdroj = "tv"; hotovo(cesky) }
+                .addOnSuccessListener { cesky -> if (Tabulka.jenZHry()) chyba(NENI_VE_HRE) else { zdroj = "tv"; hotovo(cesky) } }
                 .addOnFailureListener { chyba(it.message ?: "Neznámá chyba") }
         }.onFailure { chyba(it.message ?: "překladač zavřený") }
     }
@@ -250,6 +238,8 @@ class Prekladac(context: android.content.Context? = null, cilovy: String = "cs")
             edgeToken = token
             edgeTokenDo = ted + 8 * 60_000L
         }
+        // token se mohl shánět i několik sekund
+        if (Tabulka.jenZHry()) return null
         val spojeni = URL("https://api-edge.cognitive.microsofttranslator.com/translate?from=en&to=$cil&api-version=3.0")
             .openConnection() as HttpURLConnection
         spojeni.connectTimeout = 1500; spojeni.readTimeout = 2500
@@ -283,9 +273,10 @@ class Prekladac(context: android.content.Context? = null, cilovy: String = "cs")
 
     /** Udržuje spojení s Googlem "teplé", aby první věta po pauze nečekala na připojení. */
     fun udrzujSpojeni() {
-        if (System.currentTimeMillis() < googlePauzaDo) return
-        if (zavreno) return
-        runCatching { sit.execute { runCatching { google("ok") } } }
+        if (System.currentTimeMillis() < sluzbaGoogle.pauzaDo) return
+        // „bez Googlu“ znamená i bez tohohle prázdného dotazu
+        if (zavreno || Tabulka.jenZHry()) return
+        runCatching { sit.execute { if (!Tabulka.jenZHry()) runCatching { google("ok") } } }
     }
 
     fun zavri() {
@@ -296,6 +287,7 @@ class Prekladac(context: android.content.Context? = null, cilovy: String = "cs")
     }
 
     companion object {
+        private const val NENI_VE_HRE = "není v češtině hry"
         /** Hovorová angličtina ze her → spisovná, ať překladač rozumí. */
         private val SLANG = listOf(
             "gonna" to "going to",

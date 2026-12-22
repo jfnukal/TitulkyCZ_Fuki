@@ -415,9 +415,10 @@ class TelefonActivity : Activity() {
             .setTitle(hra)
             .setMessage(kratce.substringBefore(" – klepni") + (if (podrobne.isNotEmpty()) "\n\n$podrobne" else ""))
             .setPositiveButton("OK", null)
-            .setNeutralButton("Zjistit znovu") { _, _ ->
-                AiPrekladac.cestinaNastav(this, hra, null); cestinaZjistuji = ""
-            }
+        // zjišťuje to AI, takže se zapnutým „Jen čeština hry – bez Googlu a AI“ ne
+        if (!Tabulka.jenZHry()) b.setNeutralButton("Zjistit znovu") { _, _ ->
+            AiPrekladac.cestinaNastav(this, hra, null); cestinaZjistuji = ""
+        }
         val odkaz = AiPrekladac.cestinaOdkaz(this, hra)
         if (kratce.startsWith("Komunitní") && odkaz != null) {
             b.setMessage(kratce.substringBefore(" – klepni") + "\n\n1) Otevřít stránku → stáhni ZIP s češtinou.\n2) Nahrát staženou → vyber ten ZIP. " +
@@ -449,7 +450,8 @@ class TelefonActivity : Activity() {
                 Tabulka.popis(hra) != null -> Tabulka.popis(hra)
                 hra.isEmpty() -> "Xbox hru zatím nehlásí – AI ji pozná podle titulků."
                 else -> AiPrekladac.cestinaUlozena(this@TelefonActivity, hra)
-                    ?: if (AiPrekladac.klic(this@TelefonActivity).isEmpty()) "Češtinu zjistí AI – nastav klíč v sekci Překlad."
+                    ?: if (Tabulka.jenZHry()) { cestinaZjistuji = ""; "Češtinu k téhle hře nemáš nahranou. Zjišťuje ji AI a tu máš vypnutou volbou Jen čeština hry." }
+                    else if (AiPrekladac.klic(this@TelefonActivity).isEmpty()) "Češtinu zjistí AI – nastav klíč v sekci Překlad."
                     else { zjistiCestinu(hra); "Zjišťuji, jestli má hra češtinu…" }
             }
             rychlostText?.text = buildString {

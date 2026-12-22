@@ -292,7 +292,8 @@ object Tabulka {
         val jina = posledniHra.let { it != null && norm(it) != norm(nazev) }
         if (jina) rozdelana = null
         posledniHra = nazev
-        if (indexy.isEmpty()) return null
+        // i bez nahraných češtin: překlady nabídek z minulé hry už neplatí
+        if (indexy.isEmpty()) { if (jina) zmena(vzdy = true); return null }
         val nalezene = shoda(nazev)
         // [Fuki] žádná shoda (AI nebo Xbox pozná hru jinak, než se jmenuje tabulka) → nechat všechny tabulky
         aktivni = nalezene.ifEmpty { null }

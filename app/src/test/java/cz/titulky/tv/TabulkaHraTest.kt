@@ -71,6 +71,11 @@ class TabulkaHraTest {
             zmenilo("jiná neznámá hra", true) { Tabulka.nastavHru("Ještě něco jiného") }
             zmenilo("změnil jsem hru", true) { Tabulka.vsechny() }
             zmenilo("nově nahraná čeština", true) { nacti("c.tsv" to "Right.\tSprávně.\n") }
+            // Od Codexu: bez jediné nahrané češtiny se změna hry neohlásila.
+            nacti(); Tabulka.vsechny()
+            zmenilo("první hra", false) { Tabulka.nastavHru("Hra A") }
+            zmenilo("další hra bez češtin", true) { Tabulka.nastavHru("Hra B") }
+            zmenilo("táž hra bez češtin", false) { Tabulka.nastavHru("Hra B") }
         } finally { Tabulka.priZmene = null }
     }
 

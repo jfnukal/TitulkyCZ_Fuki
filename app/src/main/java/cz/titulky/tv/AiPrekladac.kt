@@ -123,11 +123,12 @@ class AiPrekladac(context: Context, private val zapis: (String) -> Unit) {
         val kontext = synchronized(historie) { historie.toList().map { it.en to it.cs } }
         val profilTed = profil
         runCatching { prekladVlakno.execute {
-            if (zavreno || cislo < nejnovejsi) return@execute // mezitím přišla novější replika
+            if (zavreno || cislo < nejnovejsi || Tabulka.jenZHry()) return@execute // mezitím přišla novější replika nebo zákaz AI
             val zacatek = System.currentTimeMillis()
             val vysledek = runCatching { prelozAi(repliky, cil, kontext, profilTed) }
                 .onFailure { e -> log("[AI chyba: ${e.javaClass.simpleName} ${e.message?.take(120)}]") }
                 .getOrNull()
+            if (Tabulka.jenZHry()) return@execute // zapnuto během čekání: nic neukazovat ani nepočítat jako chybu
             if (vysledek == null) {
                 chybZaSebou++
                 // opakované chyby (špatný klíč, limit) → chvíli nezkoušet, ať se zbytečně nečeká
@@ -137,7 +138,7 @@ class AiPrekladac(context: Context, private val zapis: (String) -> Unit) {
             chybZaSebou = 0
             val ms = System.currentTimeMillis() - zacatek
             ui.post {
-                if (zavreno) return@post
+                if (zavreno || Tabulka.jenZHry()) return@post
                 log("  → AI ($ms ms, $model): " + vysledek.replace("\n", " / "))
                 hotovo(vysledek)
             }
@@ -240,7 +241,7 @@ class AiPrekladac(context: Context, private val zapis: (String) -> Unit) {
      * [Fuki] Hru poznal Xbox → profil (postavy, rod, pojmy) hned podle názvu, bez čekání na repliky.
      */
     fun znamaHra(nazev: String, cil: String) {
-        if (zavreno || nazev.isBlank() || nazev.equals(nazevHry, ignoreCase = true) || profilBezi) return
+        if (zavreno || Tabulka.jenZHry() || nazev.isBlank() || nazev.equals(nazevHry, ignoreCase = true) || profilBezi) return
         nazevHry = nazev
         profil = ""
         profilBezi = true
@@ -266,7 +267,7 @@ class AiPrekladac(context: Context, private val zapis: (String) -> Unit) {
                     profil = odpoved
                     log("[AI: profil hry $nazev připraven (podle Xboxu)]")
                     runCatching { File(appContext.filesDir, "profil_hry.txt").writeText(odpoved) }
-                }
+                } else if (Tabulka.jenZHry()) nazevHry = "" // neptalo se kvůli zákazu → po jeho vypnutí to zkusit znovu
             } catch (e: Exception) {
                 log("[AI profil chyba: ${e.javaClass.simpleName} ${e.message?.take(120)}]")
             } finally {
@@ -278,6 +279,7 @@ class AiPrekladac(context: Context, private val zapis: (String) -> Unit) {
     /** Po 8 replikách se zeptat na hru (s vyhledáváním Google). Když ji nepozná, zkusí to znovu později. */
     private fun zkusProfil(cil: String) {
         if (profil.isNotEmpty() || profilBezi || pokusuOProfil >= 3) return
+        if (Tabulka.jenZHry()) return
         val repliky = synchronized(nasbirane) { nasbirane.toList() }
         if (repliky.size < 8 + pokusuOProfil * 15) return
         profilBezi = true
@@ -302,7 +304,8 @@ class AiPrekladac(context: Context, private val zapis: (String) -> Unit) {
                     .put("tools", JSONArray().put(JSONObject().put("google_search", JSONObject())))
                 val odpoved = volej(telo, cteniMs = 45_000)?.trim().orEmpty()
                 val nazev = Regex("(?im)^\\**GAME\\**:\\s*(.+)$").find(odpoved)?.groupValues?.get(1)?.trim()?.trim('*')?.trim().orEmpty()
-                if (odpoved.isEmpty() || nazev.isEmpty() || nazev.uppercase().startsWith("UNKNOWN")) {
+                if (odpoved.isEmpty() && Tabulka.jenZHry()) pokusuOProfil-- // neptalo se kvůli zákazu, pokus se nepočítá
+                else if (odpoved.isEmpty() || nazev.isEmpty() || nazev.uppercase().startsWith("UNKNOWN")) {
                     log("[AI: hru zatím nepoznávám (pokus $pokusuOProfil)]")
                 } else {
                     profil = odpoved
@@ -324,6 +327,8 @@ class AiPrekladac(context: Context, private val zapis: (String) -> Unit) {
 
     /** Zavolá Gemini, vrátí text odpovědi (nebo null). */
     private fun volej(telo: JSONObject, cteniMs: Int): String? {
+        // Jediné místo, odkud něco odchází do AI. „Jen čeština hry – bez Googlu a AI“ mohlo začít platit až při čekání ve frontě.
+        if (Tabulka.jenZHry()) return null
         val spojeni = URL("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent")
             .openConnection() as HttpURLConnection
         try {

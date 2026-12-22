@@ -1008,10 +1008,11 @@ class RemotePlayService : Service() {
         if (jeKusRepliky(text)) { zapis("  [nápověda = replika, přeskakuji: ${text.take(60)}]"); return }
         if (podobne(text, posledniNapoveda)) return
         posledniNapoveda = text
+        val verze = Tabulka.verze
         val (cista, tlacitko) = tlacitko(text)
         prekladac.preloz(cista,
             hotovo = { preklad ->
-                if (posledniNapoveda != text) return@preloz
+                if (posledniNapoveda != text || verze != Tabulka.verze) return@preloz
                 val cesky = opravJmena(cista, preklad)
                 zapis("  → NÁPOVĚDA: $cesky" + (tlacitko?.let { " [$it]" } ?: ""))
                 ukazNapovedu(if (tlacitko != null) "$tlacitko  $cesky" else cesky, box)
@@ -1826,7 +1827,7 @@ class RemotePlayService : Service() {
     private val prekladyVoleb = HashMap<String, String>()
 
     /**
-     * [Fuki] Změnila se hra, čeština nebo „Jen čeština hry“ → hotové překlady voleb, menu, dopisu a tipu neplatí. Zahodit je,
+     * [Fuki] Změnila se hra, čeština nebo „Jen čeština hry“ → hotové překlady voleb, menu, dopisu a nápověd neplatí. Zahodit je,
      * schovat, co z nich svítí, a přečíst znovu. Odpovědi, které teprve dorazí, se poznají podle [Tabulka.verze].
      */
     private fun zapomenPreklady() {
@@ -1836,6 +1837,14 @@ class RemotePlayService : Service() {
         volbyOtisk = 0L; volbyCtenoKdy = 0L
         if (tipPosledni.isNotEmpty()) ukazTip("", null, 0)
         tipPosledni = ""; tipRohUkazany = -1; tipOtisk.fill(0L)
+        if (posledniNapoveda.isNotEmpty()) ukazNapovedu("", null)
+        posledniNapoveda = ""; bezNapovedy = 0
+        // Online titulek, který zrovna svítí nebo čeká na přečtení nahlas, po zapnutí zákazu taky pryč
+        if (Tabulka.jenZHry() && prectenoPosledne.isNotEmpty() && !posledniVTabulce) {
+            ui.removeCallbacks(hlasTed)
+            prectenoPosledne = ""
+            ukaz("", 0)
+        }
     }
     private val poZmeneHry: () -> Unit = { ui.post { zapomenPreklady() } }
     private var volbyPosledni: List<String> = emptyList()
@@ -2194,7 +2203,12 @@ class RemotePlayService : Service() {
                     .getOrNull()
                 if (nazev != null) chybaHry = false
                 ui.post {
-                    if (nazev == null || nazev == hraNaXboxu) return@post
+                    if (nazev == null) return@post
+                    if (nazev == hraNaXboxu) {
+                        // „Jen čeština hry“ se mohla mezitím vypnout: profil hry pro AI se do té doby nezjišťoval
+                        if (ai.zapnuto && ai.profil.isEmpty() && !Tabulka.maTabulkuHry()) ai.znamaHra(nazev, nast.jazykNeboCs)
+                        return@post
+                    }
                     hraNaXboxu = nazev
                     zapis("[Xbox: hraje se $nazev]")
                     // Předat i během načítání češtin: název si zapamatují a po načtení se podle něj vybere. Bez shody
