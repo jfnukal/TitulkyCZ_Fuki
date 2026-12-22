@@ -36,24 +36,16 @@ class AiPrekladac(context: Context, private val zapis: (String) -> Unit) {
     private val profilVlakno = Executors.newSingleThreadExecutor()
     @Volatile private var zavreno = false
 
-    /** Profil hry (text pro AI), dokud není znám, je prázdný. */
-    @Volatile var profil: String = ""
+    /** Hra, její profil a poslední repliky (souvislost pro AI). */
+    private val kontext = KontextHry()
+    /** Roste se změnou hry, viz [zapamatuj]. */
+    val generaceHry: Int get() = kontext.generace
     /** [Fuki] Zpráva o oficiální / komunitní češtině hry (prázdné = žádná nebo nevíme). */
-    @Volatile var cestina: String = ""
-        private set
-    @Volatile var nazevHry: String = ""
-        private set
+    @Volatile private var cestina: String = ""
 
     /** Nejnovější replika, o kterou se žádalo – starší, které čekají ve frontě, se přeskočí. */
     @Volatile private var nejnovejsi = 0L
 
-    /** Posledních pár replik (anglicky → česky) jako kontext. */
-    private class Radek(val cislo: Long, val en: String, var cs: String)
-    private val historie = ArrayDeque<Radek>()
-    /** Anglické repliky pro poznání hry. */
-    private val nasbirane = ArrayList<String>()
-    private var pokusuOProfil = 0
-    @Volatile private var profilBezi = false
     @Volatile private var chybZaSebou = 0
     @Volatile private var pauzaDo = 0L
 
@@ -120,12 +112,11 @@ class AiPrekladac(context: Context, private val zapis: (String) -> Unit) {
         if (!zapnuto || repliky.isEmpty() || Tabulka.jenZHry()) return
         if (System.currentTimeMillis() < pauzaDo) return
         if (cislo > nejnovejsi) nejnovejsi = cislo
-        val kontext = synchronized(historie) { historie.toList().map { it.en to it.cs } }
-        val profilTed = profil
+        val hra = kontext.snimek()
         runCatching { prekladVlakno.execute {
-            if (zavreno || cislo < nejnovejsi || Tabulka.jenZHry()) return@execute // mezitím přišla novější replika nebo zákaz AI
+            if (zavreno || cislo < nejnovejsi || Tabulka.jenZHry() || hra.generace != kontext.generace) return@execute // mezitím novější replika, zákaz AI nebo jiná hra
             val zacatek = System.currentTimeMillis()
-            val vysledek = runCatching { prelozAi(repliky, cil, kontext, profilTed) }
+            val vysledek = runCatching { prelozAi(repliky, cil, hra.radky, hra.profil) }
                 .onFailure { e -> log("[AI chyba: ${e.javaClass.simpleName} ${e.message?.take(120)}]") }
                 .getOrNull()
             if (Tabulka.jenZHry()) return@execute // zapnuto během čekání: nic neukazovat ani nepočítat jako chybu
@@ -138,27 +129,19 @@ class AiPrekladac(context: Context, private val zapis: (String) -> Unit) {
             chybZaSebou = 0
             val ms = System.currentTimeMillis() - zacatek
             ui.post {
-                if (zavreno || Tabulka.jenZHry()) return@post
+                if (zavreno || Tabulka.jenZHry() || hra.generace != kontext.generace) return@post
                 log("  → AI ($ms ms, $model): " + vysledek.replace("\n", " / "))
                 hotovo(vysledek)
             }
         } }
         // sbírat repliky pro poznání hry
-        synchronized(nasbirane) { repliky.forEach { if (nasbirane.size < 60) nasbirane += it } }
+        kontext.nasbirej(hra.generace, repliky)
         zkusProfil(cil)
     }
 
-    /** Zapamatuje si, co se nakonec ukázalo (kontext pro další repliky). Stejné číslo = oprava. */
-    fun zapamatuj(cislo: Long, repliky: List<String>, cesky: String) {
-        val en = repliky.joinToString(" / ")
-        synchronized(historie) {
-            val posledni = historie.lastOrNull()
-            if (posledni != null && posledni.cislo == cislo) { posledni.cs = cesky; return }
-            if (posledni != null && posledni.en == en) { posledni.cs = cesky; return }
-            historie.addLast(Radek(cislo, en, cesky))
-            while (historie.size > 6) historie.removeFirst()
-        }
-    }
+    /** Zapamatuje si, co se nakonec ukázalo (souvislost pro další repliky). [generace] = [generaceHry] z chvíle, kdy se začalo překládat. */
+    fun zapamatuj(generace: Int, cislo: Long, repliky: List<String>, cesky: String) =
+        kontext.zapamatuj(generace, cislo, repliky.joinToString(" / "), cesky)
 
     // ---------------------------------------------------------------------------------------
 
@@ -227,102 +210,70 @@ class AiPrekladac(context: Context, private val zapis: (String) -> Unit) {
     }
 
     /** [Fuki] Hráč změnil hru → zapomenout profil, novou hru poznat znovu (z Xboxu nebo z titulků). */
-    fun zapomenHru() {
-        nazevHry = ""
-        profil = ""
-        pokusuOProfil = 0
-        cestina = ""
-        synchronized(nasbirane) { nasbirane.clear() }
-        synchronized(historie) { historie.clear() }
-        log("[AI: změna hry – profil zapomenut]")
-    }
+    fun zapomenHru() { kontext.zapomen(); log("[AI: změna hry – profil zapomenut]") }
 
-    /**
-     * [Fuki] Hru poznal Xbox → profil (postavy, rod, pojmy) hned podle názvu, bez čekání na repliky.
-     */
-    fun znamaHra(nazev: String, cil: String) {
-        if (zavreno || Tabulka.jenZHry() || nazev.isBlank() || nazev.equals(nazevHry, ignoreCase = true) || profilBezi) return
-        nazevHry = nazev
-        profil = ""
-        profilBezi = true
-        runCatching { profilVlakno.execute {
-            try {
-                val jazyk = JAZYKY[cil] ?: "Czech"
-                val dotaz = buildString {
-                    append("Someone is playing the console video game \"$nazev\" right now.\n")
-                    append("Use Google Search and write a compact profile (max 250 words) ")
-                    append("that will help translate its subtitles into $jazyk. Use exactly this format:\n")
-                    append("GAME: $nazev\n")
-                    append("SETTING AND TONE: ...\n")
-                    append("CHARACTERS: Name – gender (male/female/creature), role, how they talk; ...\n")
-                    append("TERMS: English term – recommended $jazyk translation (or 'keep'); ...\n")
-                    append("ADDRESS: which characters use informal/formal address with each other\n")
-                }
-                val telo = JSONObject()
-                    .put("contents", JSONArray().put(JSONObject().put("role", "user")
-                        .put("parts", JSONArray().put(JSONObject().put("text", dotaz)))))
-                    .put("tools", JSONArray().put(JSONObject().put("google_search", JSONObject())))
-                val odpoved = volej(telo, cteniMs = 45_000)?.trim().orEmpty()
-                if (odpoved.isNotEmpty()) {
-                    profil = odpoved
-                    log("[AI: profil hry $nazev připraven (podle Xboxu)]")
-                    runCatching { File(appContext.filesDir, "profil_hry.txt").writeText(odpoved) }
-                } else if (Tabulka.jenZHry()) nazevHry = "" // neptalo se kvůli zákazu → po jeho vypnutí to zkusit znovu
-            } catch (e: Exception) {
-                log("[AI profil chyba: ${e.javaClass.simpleName} ${e.message?.take(120)}]")
-            } finally {
-                profilBezi = false
-            }
-        } }
+    /** [Fuki] Hru ohlásil Xbox. Volat vždycky, i s vypnutou AI nebo „Jen čeština hry“: co AI ví o předchozí hře, už neplatí. */
+    fun novaHra(nazev: String) { if (kontext.novaHra(nazev)) log("[AI: nová hra $nazev]") }
+
+    /** [Fuki] Profil hry (postavy, rod, pojmy) hned podle názvu z Xboxu, bez čekání na repliky. Po neúspěchu nejvýš třikrát. */
+    fun zjistiProfil(cil: String) {
+        if (!zavreno && !Tabulka.jenZHry()) kontext.zacniPodleNazvu()?.let { zeptejSeNaProfil(it, cil) }
     }
 
     /** Po 8 replikách se zeptat na hru (s vyhledáváním Google). Když ji nepozná, zkusí to znovu později. */
     private fun zkusProfil(cil: String) {
-        if (profil.isNotEmpty() || profilBezi || pokusuOProfil >= 3) return
-        if (Tabulka.jenZHry()) return
-        val repliky = synchronized(nasbirane) { nasbirane.toList() }
-        if (repliky.size < 8 + pokusuOProfil * 15) return
-        profilBezi = true
-        pokusuOProfil++
+        if (!zavreno && !Tabulka.jenZHry()) kontext.zacniPodleReplik()?.let { zeptejSeNaProfil(it, cil) }
+    }
+
+    private fun zeptejSeNaProfil(d: KontextHry.Dotaz, cil: String) {
         runCatching { profilVlakno.execute {
-            try {
-                val jazyk = JAZYKY[cil] ?: "Czech"
-                val dotaz = buildString {
-                    append("These subtitle lines were read (OCR, may contain errors) from a console video game someone is playing right now:\n")
-                    repliky.takeLast(40).forEach { append("- ").append(it).append("\n") }
-                    append("\nUse Google Search to identify the game. Then write a compact profile (max 250 words) ")
-                    append("that will help translate its subtitles into $jazyk. Use exactly this format:\n")
-                    append("GAME: <exact title, or UNKNOWN>\n")
-                    append("SETTING AND TONE: ...\n")
-                    append("CHARACTERS: Name – gender (male/female/creature), role, how they talk; ...\n")
-                    append("TERMS: English term – recommended $jazyk translation (or 'keep'); ...\n")
-                    append("ADDRESS: which characters use informal/formal address with each other\n")
-                }
+            val odpoved = runCatching {
                 val telo = JSONObject()
                     .put("contents", JSONArray().put(JSONObject().put("role", "user")
-                        .put("parts", JSONArray().put(JSONObject().put("text", dotaz)))))
+                        .put("parts", JSONArray().put(JSONObject().put("text", dotazNaProfil(d, cil))))))
                     .put("tools", JSONArray().put(JSONObject().put("google_search", JSONObject())))
-                val odpoved = volej(telo, cteniMs = 45_000)?.trim().orEmpty()
-                val nazev = Regex("(?im)^\\**GAME\\**:\\s*(.+)$").find(odpoved)?.groupValues?.get(1)?.trim()?.trim('*')?.trim().orEmpty()
-                if (odpoved.isEmpty() && Tabulka.jenZHry()) pokusuOProfil-- // neptalo se kvůli zákazu, pokus se nepočítá
-                else if (odpoved.isEmpty() || nazev.isEmpty() || nazev.uppercase().startsWith("UNKNOWN")) {
-                    log("[AI: hru zatím nepoznávám (pokus $pokusuOProfil)]")
-                } else {
-                    profil = odpoved
-                    nazevHry = nazev
-                    log("[AI: hra = $nazev – profil připraven]")
-                    // [Fuki] tabulka hotových překladů jen pro tuhle hru
-                    // i když se češtiny ještě načítají: název si zapamatují a vyberou se podle něj hned po načtení
+                if (kontext.plati(d)) volej(telo, cteniMs = 45_000) else null
+            }.onFailure { e -> log("[AI profil chyba: ${e.javaClass.simpleName} ${e.message?.take(120)}]") }
+                .getOrNull()?.trim().orEmpty()
+            val nazev = d.hra.ifEmpty {
+                Regex("(?im)^\\**GAME\\**:\\s*(.+)$").find(odpoved)?.groupValues?.get(1)?.trim()?.trim('*')?.trim().orEmpty()
+                    .takeUnless { it.uppercase().startsWith("UNKNOWN") }.orEmpty()
+            }
+            // Na hlavním vlákně, kde se střídá i hra z Xboxu: mezi ověřením a výběrem češtiny se nemůže nic změnit.
+            ui.post {
+                if (zavreno) return@post
+                if (!kontext.dokonci(d, nazev, odpoved, Tabulka.jenZHry())) {
+                    log("[AI: profil hry se nepoužil (hra nepoznaná, mezitím jiná, nebo zákaz AI)]")
+                    return@post
+                }
+                log("[AI: hra = $nazev – profil připraven]")
+                if (d.hra.isEmpty()) {
+                    // [Fuki] tabulka hotových překladů jen pro tuhle hru. I když se češtiny ještě načítají: název si zapamatují
+                    // a vyberou se podle něj hned po načtení
                     val t = Tabulka.nastavHru(nazev)
                     if (Tabulka.pocet > 0) log(if (t != null) "[tabulka pro tuto hru: $t]" else "[pro tuto hru tabulka není – používám všechny]")
-                    runCatching { File(appContext.filesDir, "profil_hry.txt").writeText(odpoved) }
                 }
-            } catch (e: Exception) {
-                log("[AI profil chyba: ${e.javaClass.simpleName} ${e.message?.take(120)}]")
-            } finally {
-                profilBezi = false
+                runCatching { profilVlakno.execute { runCatching { File(appContext.filesDir, "profil_hry.txt").writeText(odpoved) } } }
             }
         } }
+    }
+
+    private fun dotazNaProfil(d: KontextHry.Dotaz, cil: String) = buildString {
+        val jazyk = JAZYKY[cil] ?: "Czech"
+        if (d.hra.isNotEmpty()) {
+            append("Someone is playing the console video game \"${d.hra}\" right now.\n")
+            append("Use Google Search and write a compact profile (max 250 words) ")
+        } else {
+            append("These subtitle lines were read (OCR, may contain errors) from a console video game someone is playing right now:\n")
+            d.repliky.forEach { append("- ").append(it).append("\n") }
+            append("\nUse Google Search to identify the game. Then write a compact profile (max 250 words) ")
+        }
+        append("that will help translate its subtitles into $jazyk. Use exactly this format:\n")
+        append(if (d.hra.isNotEmpty()) "GAME: ${d.hra}\n" else "GAME: <exact title, or UNKNOWN>\n")
+        append("SETTING AND TONE: ...\n")
+        append("CHARACTERS: Name – gender (male/female/creature), role, how they talk; ...\n")
+        append("TERMS: English term – recommended $jazyk translation (or 'keep'); ...\n")
+        append("ADDRESS: which characters use informal/formal address with each other\n")
     }
 
     /** Zavolá Gemini, vrátí text odpovědi (nebo null). */

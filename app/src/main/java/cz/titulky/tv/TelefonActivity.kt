@@ -404,7 +404,7 @@ class TelefonActivity : Activity() {
     /** [Fuki] Živé údaje v úpravách: hra z Xboxu a rychlost překladu (obnovuje se každou sekundu). */
     private var hraText: TextView? = null
     private var cestinaText: TextView? = null
-    private var cestinaZjistuji = ""
+    private val dotazNaCestinu = DotazNaCestinu()
     /** [Fuki] Okno: má hra češtinu, jak ji zapnout, zdroj; „Není to pravda“ a „Zjistit znovu“. */
     private fun oknoCestiny() {
         val hra = RemotePlayService.hraNaXboxu
@@ -417,7 +417,7 @@ class TelefonActivity : Activity() {
             .setPositiveButton("OK", null)
         // zjišťuje to AI, takže se zapnutým „Jen čeština hry – bez Googlu a AI“ ne
         if (!Tabulka.jenZHry()) b.setNeutralButton("Zjistit znovu") { _, _ ->
-            AiPrekladac.cestinaNastav(this, hra, null); cestinaZjistuji = ""
+            AiPrekladac.cestinaNastav(this, hra, null); dotazNaCestinu.hned(hra)
         }
         val odkaz = AiPrekladac.cestinaOdkaz(this, hra)
         if (kratce.startsWith("Komunitní") && odkaz != null) {
@@ -434,12 +434,18 @@ class TelefonActivity : Activity() {
         b.show()
     }
 
-    /** [Fuki] Telefon se sám zeptá AI, jestli hra má češtinu (jednou za hru, výsledek se uloží). */
-    private fun zjistiCestinu(hra: String) {
-        if (cestinaZjistuji == hra) return
-        cestinaZjistuji = hra
-        val ai = AiPrekladac(this) { }
-        ai.jenCestina(hra) { ai.zavri() }
+    /** [Fuki] Telefon se sám zeptá AI, jestli hra má češtinu (jednou za hru, výsledek se uloží; po neúspěchu znovu za pár minut). */
+    private fun zjistiCestinu(hra: String): String {
+        if (dotazNaCestinu.zacni(hra, System.currentTimeMillis())) {
+            val ai = AiPrekladac(this) { }
+            ai.jenCestina(hra) {
+                ai.zavri()
+                dotazNaCestinu.hotovo(hra, System.currentTimeMillis(), AiPrekladac.cestinaUlozena(this, hra) != null)
+                if (Tabulka.jenZHry()) dotazNaCestinu.hned(hra) // zastavil ho zákaz, ne chyba
+            }
+        }
+        return if (dotazNaCestinu.bezi(hra)) "Zjišťuji, jestli má hra češtinu…"
+        else "Nepodařilo se zjistit, jestli má hra češtinu. Za pár minut to zkusím znovu, klepnutím hned."
     }
     private var rychlostText: TextView? = null
     private val obnovZive = object : Runnable {
@@ -450,9 +456,8 @@ class TelefonActivity : Activity() {
                 Tabulka.popis(hra) != null -> Tabulka.popis(hra)
                 hra.isEmpty() -> "Xbox hru zatím nehlásí – AI ji pozná podle titulků."
                 else -> AiPrekladac.cestinaUlozena(this@TelefonActivity, hra)
-                    ?: if (Tabulka.jenZHry()) { cestinaZjistuji = ""; "Češtinu k téhle hře nemáš nahranou. Zjišťuje ji AI a tu máš vypnutou volbou Jen čeština hry." }
-                    else if (AiPrekladac.klic(this@TelefonActivity).isEmpty()) "Češtinu zjistí AI – nastav klíč v sekci Překlad."
-                    else { zjistiCestinu(hra); "Zjišťuji, jestli má hra češtinu…" }
+                    ?: if (AiPrekladac.klic(this@TelefonActivity).isEmpty()) "Češtinu zjistí AI – nastav klíč v sekci Překlad."
+                    else zjistiCestinu(hra)
             }
             rychlostText?.text = buildString {
                 append("Poslední titulek: ").append(RemotePlayService.rychlostPosledni.ifEmpty { "zatím nic" })
@@ -542,8 +547,8 @@ class TelefonActivity : Activity() {
             setPadding(dp(10), dp(10), dp(10), dp(10))
             isClickable = true
             setOnClickListener {
+                dotazNaCestinu.hned(RemotePlayService.hraNaXboxu)
                 RemotePlayService.zmenaHry(this@TelefonActivity)
-                cestinaZjistuji = ""
                 android.widget.Toast.makeText(this@TelefonActivity, "Zjišťuji novou hru…", android.widget.Toast.LENGTH_SHORT).show()
             }
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(8) })

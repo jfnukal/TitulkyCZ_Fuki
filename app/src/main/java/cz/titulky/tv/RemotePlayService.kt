@@ -1176,6 +1176,7 @@ class RemotePlayService : Service() {
         var aiBezi = false
         val verze = Tabulka.verze
         var zTabulky = false
+        val hraAi = ai.generaceHry
         fun ukazJestli(cesky: String, dobry: Boolean, zAi: Boolean = false) {
             // [Fuki] mezitím se zapnulo „Jen čeština hry“ → odpověď z Googlu nebo AI, která teprve dorazila, už neukazovat
             if (verze != Tabulka.verze && Tabulka.jenZHry() && !zTabulky) return
@@ -1188,8 +1189,8 @@ class RemotePlayService : Service() {
             if (dobry) dobryHotov = true
             if (zAi) aiHotov = true
             posledniUkazany = cislo
-            ukazCesky(cesky, box, radku, barvy)
-            if (dobry) ai.zapamatuj(cislo, repliky, cesky)
+            ukazCesky(cesky, box, radku, barvy, online = !zTabulky)
+            if (dobry) ai.zapamatuj(hraAi, cislo, repliky, cesky)
             // hlas čte hned první dobrý překlad (na AI nečeká – jinak začne číst pozdě)
             if (dobry) hlasPlan(cislo, cesky, zAi, cekatNaAi = false)
         }
@@ -1289,10 +1290,13 @@ class RemotePlayService : Service() {
     // ---------- jak dlouho nechat český titulek na obrazovce ----------
     private var ukazanoKdy = 0L
     private var ukazanaDelka = 0
-    private val schovatCesky = Runnable { ukaz("", 0) }
+    /** Na obrazovce svítí titulek z Googlu nebo AI. Vydrží i chvíli po zmizení anglického, proto nestačí [prectenoPosledne]. */
+    private var ukazanOnline = false
+    private val schovatCesky = Runnable { ukazanOnline = false; ukaz("", 0) }
 
-    private fun ukazCesky(cesky: String, box: FloatArray?, radku: Int, barvyJmen: IntArray) {
+    private fun ukazCesky(cesky: String, box: FloatArray?, radku: Int, barvyJmen: IntArray, online: Boolean) {
         ui.removeCallbacks(schovatCesky)
+        ukazanOnline = online
         if (ukazanoKdy == 0L || System.currentTimeMillis() - ukazanoKdy > 400) ukazanoKdy = System.currentTimeMillis()
         ukazanaDelka = cesky.length
         // pojistka, kdyby se nepoznalo zmizení anglického titulku: delší text vydrží déle
@@ -1311,7 +1315,7 @@ class RemotePlayService : Service() {
         val zbyva = ukazanoKdy + minDoba - System.currentTimeMillis()
         ui.removeCallbacks(schovatCesky)
         ukazanoKdy = 0L
-        if (zbyva <= 0) ukaz("", 0) else ui.postDelayed(schovatCesky, zbyva)
+        if (zbyva <= 0) schovatCesky.run() else ui.postDelayed(schovatCesky, zbyva)
     }
 
     /** Pás výřezu připravený ke čtení: [nahore] = kde ve výřezu začíná, [meritko] = zmenšení. */
@@ -1839,11 +1843,11 @@ class RemotePlayService : Service() {
         tipPosledni = ""; tipRohUkazany = -1; tipOtisk.fill(0L)
         if (posledniNapoveda.isNotEmpty()) ukazNapovedu("", null)
         posledniNapoveda = ""; bezNapovedy = 0
-        // Online titulek, který zrovna svítí nebo čeká na přečtení nahlas, po zapnutí zákazu taky pryč
-        if (Tabulka.jenZHry() && prectenoPosledne.isNotEmpty() && !posledniVTabulce) {
-            ui.removeCallbacks(hlasTed)
-            prectenoPosledne = ""
-            ukaz("", 0)
+        // Online titulek, který ještě svítí nebo čeká na přečtení nahlas, po zapnutí zákazu taky pryč
+        if (Tabulka.jenZHry()) {
+            if (ukazanOnline) { ui.removeCallbacks(hlasTed); ui.removeCallbacks(schovatCesky); schovatCesky.run() }
+            // co je pořád na obrazovce, přečíst znovu: část může být v češtině hry
+            if (!posledniVTabulce) prectenoPosledne = ""
         }
     }
     private val poZmeneHry: () -> Unit = { ui.post { zapomenPreklady() } }
@@ -2193,33 +2197,36 @@ class RemotePlayService : Service() {
 
     /** [Fuki] Co se hraje na Xboxu – každou minutu; při změně hry tabulka a profil pro AI. */
     @Volatile private var chybaHry = false
+    /** Odpověď na starší dotaz (před „Změnil jsem hru“) nesmí vrátit předchozí hru. */
+    private var dotazNaHru = 0
     private val sledovaniHry: Runnable = object : Runnable {
         override fun run() {
             if (!aktivni || !naXboxu) return
             val ctx = this@RemotePlayService
+            val dotaz = ++dotazNaHru
             Thread {
                 val nazev = runCatching { XboxUcet.hraNaXboxu(ctx) }
                     .onFailure { if (!chybaHry) { chybaHry = true; ui.post { zapis("[Xbox: nevím, co se hraje – ${it.message?.take(80)}]") } } }
                     .getOrNull()
                 if (nazev != null) chybaHry = false
                 ui.post {
-                    if (nazev == null) return@post
-                    if (nazev == hraNaXboxu) {
-                        // „Jen čeština hry“ se mohla mezitím vypnout: profil hry pro AI se do té doby nezjišťoval
-                        if (ai.zapnuto && ai.profil.isEmpty() && !Tabulka.maTabulkuHry()) ai.znamaHra(nazev, nast.jazykNeboCs)
-                        return@post
-                    }
+                    if (nazev == null || dotaz != dotazNaHru) return@post
+                    val jina = nazev != hraNaXboxu
                     hraNaXboxu = nazev
-                    zapis("[Xbox: hraje se $nazev]")
+                    if (jina) zapis("[Xbox: hraje se $nazev]")
+                    // Vždycky, i se zákazem AI nebo s nahranou češtinou: co AI ví o předchozí hře, už neplatí
+                    ai.novaHra(nazev)
                     // Předat i během načítání češtin: název si zapamatují a po načtení se podle něj vybere. Bez shody
                     // zůstanou v používání všechny (Xbox může hlásit jinou hru, než se hraje).
                     val t = Tabulka.nastavHru(nazev)
+                    // „Jen čeština hry“ se mohla mezitím vypnout: profil se do té doby nezjišťoval
+                    if (ai.zapnuto && !Tabulka.maTabulkuHry()) ai.zjistiProfil(nast.jazykNeboCs)
+                    if (!jina) return@post
                     if (Tabulka.pocet > 0) {
                         zapis(if (t != null) "[tabulka pro tuto hru: $t]" else "[pro tuto hru tabulka není – používám všechny]")
                     }
                     if (Tabulka.maTabulkuHry()) zapis("[AI vypnutá – hra má nahranou češtinu, zbytek přeloží Google]")
                     else if (Tabulka.jenZHry()) zapis("[k téhle hře čeština není a je zapnuté Jen čeština hry – online se nic nepřekládá]")
-                    else if (ai.zapnuto) ai.znamaHra(nazev, nast.jazykNeboCs)
                 }
             }.apply { isDaemon = true; name = "hra-xbox" }.start()
             ui.postDelayed(this, 300_000)
