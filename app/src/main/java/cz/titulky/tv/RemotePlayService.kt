@@ -2307,6 +2307,7 @@ class RemotePlayService : Service() {
     /** [Fuki] Tlačítko „Změnil jsem hru“: zapomenout starou hru a hned se zeptat Xboxu na novou. */
     private fun zmenaHry() {
         zapis("[změna hry – zjišťuji novou]")
+        dotazNaHru++ // odpověď na dřívější dotaz, která je ještě na cestě, už neplatí
         hraNaXboxu = ""
         Tabulka.vsechny()
         ai.zapomenHru()
