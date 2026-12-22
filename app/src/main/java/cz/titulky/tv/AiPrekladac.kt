@@ -212,8 +212,8 @@ class AiPrekladac(context: Context, private val zapis: (String) -> Unit) {
     /** [Fuki] Hráč změnil hru → zapomenout profil, novou hru poznat znovu (z Xboxu nebo z titulků). */
     fun zapomenHru() { kontext.zapomen(); log("[AI: změna hry – profil zapomenut]") }
 
-    /** [Fuki] Hru ohlásil Xbox. Volat vždycky, i s vypnutou AI nebo „Jen čeština hry“: co AI ví o předchozí hře, už neplatí. */
-    fun novaHra(nazev: String) { if (kontext.novaHra(nazev)) log("[AI: nová hra $nazev]") }
+    /** [Fuki] Hru ohlásil Xbox, vrací true, když je jiná než dosud. Volat vždycky, i s vypnutou AI nebo „Jen čeština hry“: co AI ví o předchozí hře, už neplatí. */
+    fun novaHra(nazev: String): Boolean = kontext.novaHra(nazev).also { if (it) log("[AI: nová hra $nazev]") }
 
     /** [Fuki] Profil hry (postavy, rod, pojmy) hned podle názvu z Xboxu, bez čekání na repliky. Po neúspěchu nejvýš třikrát. */
     fun zjistiProfil(cil: String) {
